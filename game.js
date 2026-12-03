@@ -34,7 +34,8 @@
   const STARTING_OXYGEN_SECONDS = 60;
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
-  const CLEAN_PASS_QUOTA = 24;
+  const CLEAN_PASS_QUOTA = 28;
+  const PODS_PER_CONVEYOR = 3;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
   const CAPACITOR_COMBO_THRESHOLD = 5;
@@ -42,7 +43,7 @@
   const DEPTH_WAVES = [
     {
       axis: "horizontal",
-      sector: "NORTH SECTOR",
+      sector: "NORTH FAULT",
       startX: 300,
       endX: 980,
       centerY: 350,
@@ -51,7 +52,7 @@
     },
     {
       axis: "vertical",
-      sector: "EAST SECTOR",
+      sector: "EAST FAULT",
       centerX: 900,
       startY: 250,
       endY: 700,
@@ -162,6 +163,7 @@
       thermalLockoutRemaining: 0,
       hullIntegrity: 3,
       damageFlashRemaining: 0,
+      crushDamagedThisCycle: false,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     },
     {
@@ -172,6 +174,7 @@
       thermalLockoutRemaining: 0,
       hullIntegrity: 3,
       damageFlashRemaining: 0,
+      crushDamagedThisCycle: false,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     },
     {
@@ -182,6 +185,7 @@
       thermalLockoutRemaining: 0,
       hullIntegrity: 3,
       damageFlashRemaining: 0,
+      crushDamagedThisCycle: false,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     }
   ];
@@ -189,6 +193,7 @@
   const particles = [];
   const thermalVents = [
     { x: 560, y: 350, baseY: 450, radiusX: 90, radiusY: 118, phase: 0.4, active: true },
+    { x: 720, y: 490, baseY: 590, radiusX: 88, radiusY: 112, phase: 1.3, active: false },
     { x: 800, y: 630, baseY: 714, radiusX: 88, radiusY: 112, phase: 2.2, active: false }
   ];
   const serpentineRoute = [
@@ -206,64 +211,45 @@
     { id: "J1", x: 560, y: 350 },
     { id: "J2", x: 720, y: 490 }
   ];
+  function createBallastPod(
+    nodeIndex,
+    podClass,
+    x,
+    y,
+    waypointIndex,
+    scale,
+    phase
+  ) {
+    const waypoint = serpentineRoute[waypointIndex];
+    return {
+      nodeIndex,
+      podClass,
+      x,
+      y,
+      scale,
+      phase,
+      route: serpentineRoute,
+      waypointIndex,
+      angle: Math.atan2(waypoint.y - y, waypoint.x - x),
+      waitTime: 0,
+      depthGradientExposure: 0,
+      thermalVentExposure: 0,
+      buoyancyOffset: 0,
+      inDepthGradient: false,
+      previousX: x,
+      previousY: y
+    };
+  }
   const ballastPods = [
-    {
-      nodeIndex: 0,
-      podClass: "lightScout",
-      x: 520,
-      y: 350,
-      scale: 0.94,
-      phase: 0,
-      route: serpentineRoute,
-      waypointIndex: 1,
-      angle: 0,
-      waitTime: 0,
-      depthGradientExposure: 0,
-      thermalVentExposure: 0,
-      buoyancyOffset: 0,
-      inDepthGradient: false,
-      crushDamagedThisCycle: false,
-      previousX: 520,
-      previousY: 350
-    },
-    {
-      nodeIndex: 1,
-      podClass: "heavyOre",
-      x: 860,
-      y: 490,
-      scale: 0.84,
-      phase: 2.1,
-      route: serpentineRoute,
-      waypointIndex: 3,
-      angle: Math.PI,
-      waitTime: 0,
-      depthGradientExposure: 0,
-      thermalVentExposure: 0,
-      buoyancyOffset: 0,
-      inDepthGradient: false,
-      crushDamagedThisCycle: false,
-      previousX: 860,
-      previousY: 490
-    },
-    {
-      nodeIndex: 2,
-      podClass: "lightScout",
-      x: 520,
-      y: 630,
-      scale: 0.76,
-      phase: 4.2,
-      route: serpentineRoute,
-      waypointIndex: 5,
-      angle: 0,
-      waitTime: 0,
-      depthGradientExposure: 0,
-      thermalVentExposure: 0,
-      buoyancyOffset: 0,
-      inDepthGradient: false,
-      crushDamagedThisCycle: false,
-      previousX: 520,
-      previousY: 630
-    }
+    createBallastPod(0, "lightScout", 520, 350, 1, 0.94, 0),
+    createBallastPod(0, "lightScout", 760, 490, 3, 0.86, 1.4),
+    createBallastPod(0, "lightScout", 760, 630, 5, 0.78, 2.8),
+    createBallastPod(1, "heavyOre", 900, 410, 2, 0.88, 0.7),
+    createBallastPod(1, "heavyOre", 550, 490, 3, 0.82, 2.1),
+    createBallastPod(1, "heavyOre", 600, 630, 5, 0.76, 3.5),
+    createBallastPod(2, "lightScout", 680, 350, 1, 0.9, 1.1),
+    createBallastPod(2, "lightScout", 480, 560, 4, 0.82, 2.5),
+    createBallastPod(2, "lightScout", 860, 630, 5, 0.74, 3.9)
   ];
   const intersectionImpact = {
     x: SWITCHYARD_CENTER_X,
@@ -647,8 +633,10 @@
       playPressureKlaxon();
     }
     if (state === "crushing") {
+      for (const node of rheostatNodes) {
+        node.crushDamagedThisCycle = false;
+      }
       for (const pod of ballastPods) {
-        pod.crushDamagedThisCycle = false;
         pod.inDepthGradient = false;
       }
     }
@@ -705,7 +693,7 @@
       Math.floor(sceneTime / THERMAL_VENT_SWITCH_DURATION) % thermalVents.length;
     if (nextActiveVentIndex !== activeThermalVentIndex) {
       activeThermalVentIndex = nextActiveVentIndex;
-      thermalVentValue.value = `BASALT VENT ${activeThermalVentIndex + 1} · UPDRAFT`;
+      thermalVentValue.value = `FAULT VENT ${activeThermalVentIndex + 1} · UPDRAFT`;
     }
 
     for (let i = 0; i < thermalVents.length; i += 1) {
@@ -764,10 +752,10 @@
         const node = rheostatNodes[pod.nodeIndex];
         emitCrushSparks(pod.x, pod.y);
         triggerScreenShake();
-        if (!pod.crushDamagedThisCycle) {
+        if (!node.crushDamagedThisCycle) {
           node.hullIntegrity = Math.max(0, node.hullIntegrity - 1);
           node.damageFlashRemaining = 0.42;
-          pod.crushDamagedThisCycle = true;
+          node.crushDamagedThisCycle = true;
           syncHullIntegrity(pod.nodeIndex);
         }
       }
@@ -889,7 +877,7 @@
     oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
     const junctionMessage = `${gate.id} · ${kind}`;
     const quotaMessage =
-      cleanPassCount === CLEAN_PASS_QUOTA ? " · SWITCHYARD COMPLETE" : "";
+      cleanPassCount === CLEAN_PASS_QUOTA ? " · TECTONIC FAULT LINE COMPLETE" : "";
     const capacitorMessage = capacitorChargedNow
       ? " · BALLAST PULSE CHARGED"
       : "";
@@ -1208,17 +1196,30 @@
 
     for (let i = 0; i < rheostatNodes.length; i += 1) {
       const node = rheostatNodes[i];
-      const pod = ballastPods[i];
-      const podClass = POD_CLASSES[pod.podClass];
+      const firstPodIndex = i * PODS_PER_CONVEYOR;
+      const podClass = POD_CLASSES[ballastPods[firstPodIndex].podClass];
+      let depthGradientExposure = 0;
+      let thermalVentExposure = 0;
+      for (let podIndex = firstPodIndex; podIndex < firstPodIndex + PODS_PER_CONVEYOR; podIndex += 1) {
+        const pod = ballastPods[podIndex];
+        depthGradientExposure = Math.max(
+          depthGradientExposure,
+          pod.depthGradientExposure
+        );
+        thermalVentExposure = Math.max(
+          thermalVentExposure,
+          pod.thermalVentExposure
+        );
+      }
       const distortionPulse = 0.5 + 0.5 * Math.sin(sceneTime * 17 + i * 1.7);
       const speedModifier =
-        1 - pod.depthGradientExposure * (0.25 + distortionPulse * 0.16);
+        1 - depthGradientExposure * (0.25 + distortionPulse * 0.16);
       const resistanceBrake =
         (node.resistanceOhms - RESISTANCE_MIN) /
         (RESISTANCE_MAX - RESISTANCE_MIN);
       const ventBoost =
         1 +
-        pod.thermalVentExposure *
+        thermalVentExposure *
           THERMAL_VENT_MAX_BOOST *
           (1 - resistanceBrake);
       const targetSpeed = node.thermalLockoutRemaining > 0
@@ -1251,7 +1252,7 @@
 
     if (intersectionImpact.life > 0) {
       intersectionImpact.life = Math.max(0, intersectionImpact.life - dt);
-      if (intersectionImpact.life === 0) setJunctionState("BOTH CLEAR", "");
+      if (intersectionImpact.life === 0) setJunctionState("FAULT GATES CLEAR", "");
     }
 
     for (const pod of ballastPods) {

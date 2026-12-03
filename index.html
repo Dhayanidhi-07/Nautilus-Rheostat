@@ -4,19 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#020a17">
-    <title>Abyssal Trench: Level 4 - Basalt Trench Switchyard</title>
+    <title>Abyssal Trench: Level 5 - Tectonic Fault Line</title>
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
   </head>
   <body>
-    <main class="scene" aria-label="Level 4: Basalt Trench Switchyard">
-      <canvas id="scene-canvas" aria-label="Three rheostat-controlled conveyor lines with mixed-weight pods and two staggered junctions">
+    <main class="scene" aria-label="Level 5: Tectonic Fault Line">
+      <canvas id="scene-canvas" aria-label="Three high-density rheostat conveyor lines with alternating tectonic crush zones and thermal vents">
         Your browser does not support HTML canvas.
       </canvas>
       <section class="rheostat-panel" aria-labelledby="rheostat-title">
-        <p class="panel-kicker">Level 04 / Basalt Trench Switchyard</p>
-        <h1 id="rheostat-title">Basalt Trench Switchyard</h1>
-        <p class="panel-subtitle">Coordinate three rheostat lines and mixed-weight pods through two staggered junctions.</p>
+        <p class="panel-kicker">Level 05 / Tectonic Fault Line Assembly</p>
+        <h1 id="rheostat-title">Tectonic Fault Line</h1>
+        <p class="panel-subtitle">Manage nine ballast pods across three conveyors as crush zones alternate and fault vents cycle.</p>
 
         <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Alternating depth pressure waves">
           <div class="hazard-heading">
@@ -34,7 +34,7 @@
           </div>
           <div class="hazard-warning" aria-live="polite">
             <span class="sonar-indicator" aria-hidden="true"></span>
-            <span id="hazard-warning-text">HORIZONTAL WAVE INCOMING · NORTH SECTOR</span>
+            <span id="hazard-warning-text">HORIZONTAL WAVE INCOMING · NORTH FAULT</span>
           </div>
         </section>
 
@@ -44,8 +44,8 @@
         </div>
 
         <div class="thermal-vent-readout">
-          <span>Active basalt vent</span>
-          <output id="thermal-vent-value" aria-live="polite">BASALT VENT 1 · UPDRAFT</output>
+          <span>Active fault vent</span>
+          <output id="thermal-vent-value" aria-live="polite">FAULT VENT 1 · UPDRAFT</output>
         </div>
 
         <div class="node-grid">
@@ -211,16 +211,16 @@
         </div>
 
         <div class="intersection-readout">
-          <span>Switchyard junctions</span>
-          <output id="intersection-value" aria-live="polite">BOTH CLEAR</output>
+          <span>Fault-line junctions</span>
+          <output id="intersection-value" aria-live="polite">FAULT GATES CLEAR</output>
         </div>
 
         <div class="quota-readout">
           <div class="control-heading">
             <span>Clean passes</span>
-            <output id="clean-pass-value">0 / 24</output>
+            <output id="clean-pass-value">0 / 28</output>
           </div>
-          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Basalt Switchyard clean pass quota" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0">
+          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Tectonic Fault Line clean pass quota" aria-valuemin="0" aria-valuemax="28" aria-valuenow="0">
             <span id="clean-pass-fill"></span>
           </div>
         </div>
@@ -240,7 +240,7 @@
           </div>
         </div>
         <p id="combo-message" class="combo-message" aria-live="polite">
-          Clear both staggered junctions to complete the switchyard route
+          Keep the three conveyor streams moving to reach 28 clean passes
         </p>
 
         <p class="key-hints">
