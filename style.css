@@ -202,6 +202,48 @@ body {
   box-shadow: 0 0 8px rgba(111, 218, 180, 0.6);
 }
 
+.capacitor-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -4px 0 12px;
+  padding: 7px 10px;
+  border: 1px solid rgba(115, 218, 227, 0.18);
+  border-radius: 7px;
+  background: rgba(8, 29, 44, 0.62);
+  color: #7897a2;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.capacitor-readout output {
+  color: #7897a2;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.capacitor-readout.is-charged {
+  border-color: rgba(115, 218, 227, 0.48);
+  background: rgba(8, 49, 59, 0.72);
+}
+
+.capacitor-readout.is-charged output {
+  color: #9af0ec;
+}
+
+.capacitor-readout.is-active {
+  border-color: rgba(140, 235, 195, 0.64);
+  background: rgba(8, 58, 52, 0.78);
+  box-shadow: inset 0 0 18px rgba(100, 232, 220, 0.12);
+}
+
+.capacitor-readout.is-active output {
+  color: #8cebc3;
+}
+
 .thermal-vent-readout {
   display: flex;
   align-items: center;

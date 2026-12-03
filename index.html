@@ -38,6 +38,11 @@
           </div>
         </section>
 
+        <div id="capacitor-readout" class="capacitor-readout" aria-label="Emergency ballast capacitor status">
+          <span>Emergency ballast pulse</span>
+          <output id="capacitor-value">NOT CHARGED</output>
+        </div>
+
         <div class="thermal-vent-readout">
           <span>Active basalt vent</span>
           <output id="thermal-vent-value" aria-live="polite">BASALT VENT 1 · UPDRAFT</output>
@@ -244,6 +249,8 @@
           <kbd>E</kbd>/<kbd>D</kbd> current
           <span aria-hidden="true">·</span>
           <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> resistance presets
+          <span aria-hidden="true">·</span>
+          <kbd>Space</kbd> ballast pulse at 5x clean passes
         </p>
       </section>
     </main>

@@ -37,6 +37,8 @@
   const CLEAN_PASS_QUOTA = 24;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
+  const CAPACITOR_COMBO_THRESHOLD = 5;
+  const CAPACITOR_FREEZE_DURATION = 3;
   const DEPTH_WAVES = [
     {
       axis: "horizontal",
@@ -138,6 +140,8 @@
   const pressureMeter = document.getElementById("pressure-meter");
   const pressureFill = document.getElementById("pressure-fill");
   const hazardWarningText = document.getElementById("hazard-warning-text");
+  const capacitorReadout = document.getElementById("capacitor-value");
+  const capacitorPanel = document.getElementById("capacitor-readout");
   const thermalVentValue = document.getElementById("thermal-vent-value");
   const resistancePresetButtons = Array.from(
     document.querySelectorAll("[data-resistance-preset]")
@@ -285,6 +289,10 @@
   let displayedOxygenTenths = -1;
   let oxygenSeconds = STARTING_OXYGEN_SECONDS;
   let comboStreak = 0;
+  let cleanPassComboStreak = 0;
+  let capacitorAwardedForStreak = false;
+  let capacitorCharged = false;
+  let capacitorFreezeRemaining = 0;
   let comboWindowRemaining = 0;
   let nearMissPendingUntil = -1;
   let activeNodeIndex = 0;
@@ -604,6 +612,33 @@
     }
   }
 
+  function syncCapacitor() {
+    const isActive = capacitorFreezeRemaining > 0;
+    capacitorPanel.classList.toggle("is-charged", capacitorCharged);
+    capacitorPanel.classList.toggle("is-active", isActive);
+    capacitorReadout.value = isActive
+      ? `PULSE ACTIVE · ${capacitorFreezeRemaining.toFixed(1)}s`
+      : capacitorCharged
+        ? depthHazard.state === "crushing"
+          ? "CHARGED · SPACE"
+          : "CHARGED · WAIT"
+        : capacitorAwardedForStreak
+          ? "PULSE SPENT"
+          : `CLEAN PASSES ${cleanPassComboStreak}/${CAPACITOR_COMBO_THRESHOLD}`;
+  }
+
+  function activateCapacitorPulse() {
+    if (!capacitorCharged || capacitorFreezeRemaining > 0) return;
+    if (depthHazard.state !== "crushing") {
+      syncCapacitor();
+      return;
+    }
+
+    capacitorCharged = false;
+    capacitorFreezeRemaining = CAPACITOR_FREEZE_DURATION;
+    syncCapacitor();
+  }
+
   function setDepthHazardState(state) {
     depthHazard.state = state;
     depthHazard.elapsed = 0;
@@ -618,6 +653,7 @@
       }
     }
     syncDepthHazard();
+    syncCapacitor();
   }
 
   function getDepthGradientCenter() {
@@ -711,7 +747,10 @@
 
   function updateDepthGradientEffects() {
     for (const pod of ballastPods) {
-      if (depthHazard.state !== "crushing") {
+      if (
+        depthHazard.state !== "crushing" ||
+        capacitorFreezeRemaining > 0
+      ) {
         pod.depthGradientExposure = 0;
         pod.inDepthGradient = false;
         continue;
@@ -764,6 +803,12 @@
   }
 
   function updateDepthHazard(dt) {
+    if (capacitorFreezeRemaining > 0) {
+      capacitorFreezeRemaining = Math.max(0, capacitorFreezeRemaining - dt);
+      syncCapacitor();
+      if (capacitorFreezeRemaining > 0) return;
+    }
+
     depthHazard.elapsed += dt;
     if (depthHazard.elapsed >= depthHazard.duration) {
       const nextState = {
@@ -808,9 +853,29 @@
   }
 
   function awardJunctionPass(kind, gate) {
+    let capacitorChargedNow = false;
     comboStreak = Math.min(comboStreak + 1, 8);
     comboWindowRemaining = COMBO_CHAIN_WINDOW;
     playComboChime(comboStreak);
+
+    if (kind === "CLEAN PASS") {
+      cleanPassComboStreak = Math.min(cleanPassComboStreak + 1, 8);
+      if (
+        cleanPassComboStreak >= CAPACITOR_COMBO_THRESHOLD &&
+        !capacitorAwardedForStreak
+      ) {
+        capacitorAwardedForStreak = true;
+        if (!capacitorCharged && capacitorFreezeRemaining === 0) {
+          capacitorCharged = true;
+          capacitorChargedNow = true;
+          syncCapacitor();
+        }
+      }
+    } else {
+      cleanPassComboStreak = 0;
+      capacitorAwardedForStreak = false;
+      syncCapacitor();
+    }
 
     const extension =
       MIN_OXYGEN_BONUS +
@@ -825,8 +890,11 @@
     const junctionMessage = `${gate.id} · ${kind}`;
     const quotaMessage =
       cleanPassCount === CLEAN_PASS_QUOTA ? " · SWITCHYARD COMPLETE" : "";
+    const capacitorMessage = capacitorChargedNow
+      ? " · BALLAST PULSE CHARGED"
+      : "";
     comboMessage.textContent =
-      `${junctionMessage} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${quotaMessage}`;
+      `${junctionMessage} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${capacitorMessage}${quotaMessage}`;
     intersectionImpact.x = gate.x;
     intersectionImpact.y = gate.y;
     intersectionImpact.life = INTERSECTION_FLASH_TIME;
@@ -931,6 +999,15 @@
       return;
     }
 
+    if (
+      event.code === "Space" &&
+      !(target instanceof HTMLButtonElement)
+    ) {
+      activateCapacitorPulse();
+      event.preventDefault();
+      return;
+    }
+
     switch (event.key.toLowerCase()) {
       case "q":
         setResistance(
@@ -976,6 +1053,7 @@
   syncHullIntegrity(1);
   syncHullIntegrity(2);
   syncDepthHazard();
+  syncCapacitor();
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -1121,6 +1199,9 @@
       comboWindowRemaining = Math.max(0, comboWindowRemaining - dt);
       if (comboWindowRemaining === 0) {
         comboStreak = 0;
+        cleanPassComboStreak = 0;
+        capacitorAwardedForStreak = false;
+        syncCapacitor();
         comboValue.value = "x1";
       }
     }
@@ -1273,7 +1354,7 @@
       context.strokeStyle = `rgba(87, 226, 225, ${(1 - phase) * 0.34})`;
       context.lineWidth = 1.4;
       context.beginPath();
-      context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      context.arc(0, 0, radius, 0, Math.PI * 2);
       context.stroke();
     }
 
@@ -1369,6 +1450,7 @@
     const wave = DEPTH_WAVES[depthHazard.waveIndex];
     const center = getDepthGradientCenter();
     const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 9);
+    const isFrozen = capacitorFreezeRemaining > 0;
     context.save();
     context.translate(center.x, center.y);
     context.scale(
@@ -1376,15 +1458,27 @@
       wave.radiusY / DEPTH_GRADIENT_RADIUS_Y
     );
     const field = context.createRadialGradient(0, 0, 18, 0, 0, DEPTH_GRADIENT_RADIUS_X);
-    field.addColorStop(0, `rgba(255, 91, 67, ${0.13 + pulse * 0.06})`);
-    field.addColorStop(0.62, `rgba(247, 126, 74, ${0.09 + pulse * 0.04})`);
-    field.addColorStop(1, "rgba(247, 126, 74, 0)");
+    field.addColorStop(
+      0,
+      isFrozen
+        ? `rgba(98, 231, 220, ${0.2 + pulse * 0.06})`
+        : `rgba(255, 91, 67, ${0.13 + pulse * 0.06})`
+    );
+    field.addColorStop(
+      0.62,
+      isFrozen
+        ? `rgba(75, 190, 199, ${0.12 + pulse * 0.04})`
+        : `rgba(247, 126, 74, ${0.09 + pulse * 0.04})`
+    );
+    field.addColorStop(1, isFrozen ? "rgba(75, 190, 199, 0)" : "rgba(247, 126, 74, 0)");
     context.fillStyle = field;
     context.beginPath();
     context.arc(0, 0, DEPTH_GRADIENT_RADIUS_X, 0, Math.PI * 2);
     context.fill();
 
-    context.strokeStyle = `rgba(255, 195, 126, ${0.62 + pulse * 0.22})`;
+    context.strokeStyle = isFrozen
+      ? `rgba(150, 255, 242, ${0.78 + pulse * 0.2})`
+      : `rgba(255, 195, 126, ${0.62 + pulse * 0.22})`;
     context.lineWidth = 2.5;
     context.beginPath();
     if (wave.axis === "horizontal") {
