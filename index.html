@@ -4,21 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#020a17">
-    <title>Abyssal Trench: Level 6 - Mariana Abyssal Gate</title>
+    <title>Abyssal Trench: Level 7 - Challenger Deep Core Finale</title>
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
   </head>
   <body>
-    <main class="scene" aria-label="Level 6: Mariana Abyssal Gate">
-      <canvas id="scene-canvas" aria-label="Four coupled rheostat conveyor lines carrying heavy cargo through reverse-current eddies and cascading pressure waves closing into an iris">
+    <main class="scene" aria-label="Level 7: Challenger Deep Core Finale">
+      <canvas id="scene-canvas" aria-label="Four coupled rheostat conveyor lines with mixed heavy and light cargo, thermal vents, eddies, and cascading abyssal crush waves">
         Your browser does not support HTML canvas.
       </canvas>
       <section class="rheostat-panel" aria-labelledby="rheostat-title">
-        <p class="panel-kicker">Level 06 / Mariana Abyssal Gate Assembly</p>
-        <h1 id="rheostat-title">Mariana Abyssal Gate</h1>
-        <p class="panel-subtitle">Master four coupled rheostats as cascading pressure waves close around the abyssal junction.</p>
+        <p class="panel-kicker">Level 07 / Challenger Deep Core Finale</p>
+        <h1 id="rheostat-title">Challenger Deep Core</h1>
+        <p class="panel-subtitle">Endure the four-node finale with mixed cargo, cycling thermal vents, and cascading abyssal crush waves.</p>
 
-        <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Cascading iris pressure waves">
+        <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Cascading abyssal crush waves">
           <div class="hazard-heading">
             <div class="hazard-state-group">
               <span class="hazard-kicker">Pressure wave</span>
@@ -34,7 +34,7 @@
           </div>
           <div class="hazard-warning" aria-live="polite">
             <span class="sonar-indicator" aria-hidden="true"></span>
-            <span id="hazard-warning-text">HORIZONTAL WAVE INCOMING · WEST IRIS</span>
+            <span id="hazard-warning-text">HORIZONTAL WAVE INCOMING · ABYSSAL WEST</span>
           </div>
         </section>
 
@@ -44,8 +44,8 @@
         </div>
 
         <div class="thermal-vent-readout">
-          <span>Active gate vent</span>
-          <output id="thermal-vent-value" aria-live="polite">GATE VENT 1 · UPDRAFT</output>
+          <span>Active core vent</span>
+          <output id="thermal-vent-value" aria-live="polite">CORE VENT 1 · UPDRAFT</output>
         </div>
 
         <div class="node-grid">
@@ -54,7 +54,7 @@
               <h2 id="node-title-a">Coil Alpha</h2>
               <span>Primary line</span>
             </header>
-            <p class="pod-class is-heavy">Heavy Cargo · High inertia</p>
+            <p class="pod-class is-heavy">Mixed Cargo · Heavy + light</p>
             <label class="control-heading" for="resistance-control-a">
               <span>Resistance</span>
               <output id="resistance-value-a" for="resistance-control-a">55 Ω</output>
@@ -94,7 +94,7 @@
               <h2 id="node-title-b">Coil Beta</h2>
               <span>Secondary line</span>
             </header>
-            <p class="pod-class is-heavy">Heavy Cargo · High inertia</p>
+            <p class="pod-class is-heavy">Mixed Cargo · Heavy + light</p>
             <label class="control-heading" for="resistance-control-b">
               <span>Resistance</span>
               <output id="resistance-value-b" for="resistance-control-b">55 Ω</output>
@@ -134,7 +134,7 @@
               <h2 id="node-title-c">Coil Gamma</h2>
               <span>Bypass line</span>
             </header>
-            <p class="pod-class is-heavy">Heavy Cargo · High inertia</p>
+            <p class="pod-class is-heavy">Mixed Cargo · Heavy + light</p>
             <label class="control-heading" for="resistance-control-c">
               <span>Resistance</span>
               <output id="resistance-value-c" for="resistance-control-c">55 Ω</output>
@@ -174,7 +174,7 @@
               <h2 id="node-title-d">Coil Delta</h2>
               <span>Abyssal line</span>
             </header>
-            <p class="pod-class is-heavy">Heavy Cargo · High inertia</p>
+            <p class="pod-class is-heavy">Mixed Cargo · Heavy + light</p>
             <label class="control-heading" for="resistance-control-d">
               <span>Resistance</span>
               <output id="resistance-value-d" for="resistance-control-d">55 Ω</output>
@@ -261,16 +261,16 @@
         </div>
 
         <div class="intersection-readout">
-          <span>Abyssal gate junctions</span>
-          <output id="intersection-value" aria-live="polite">GATE JUNCTIONS CLEAR</output>
+          <span>Core gate junctions</span>
+          <output id="intersection-value" aria-live="polite">CORE GATES CLEAR</output>
         </div>
 
         <div class="quota-readout">
           <div class="control-heading">
             <span>Clean passes</span>
-            <output id="clean-pass-value">0 / 32</output>
+            <output id="clean-pass-value">0 / 40</output>
           </div>
-          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Mariana Abyssal Gate clean pass quota" aria-valuemin="0" aria-valuemax="32" aria-valuenow="0">
+          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Challenger Deep Core Finale clean pass quota" aria-valuemin="0" aria-valuemax="40" aria-valuenow="0">
             <span id="clean-pass-fill"></span>
           </div>
         </div>
@@ -290,7 +290,7 @@
           </div>
         </div>
         <p id="combo-message" class="combo-message" aria-live="polite">
-          Keep the heavy cargo streams moving to reach 32 clean passes
+          Keep all four mixed cargo streams moving to reach 40 clean passes
         </p>
 
         <p class="key-hints">
