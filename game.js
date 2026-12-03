@@ -73,6 +73,10 @@
   const THERMAL_LOCKOUT_COOL_RATE = 0.2;
   const POWER_BUS_SURGE_THRESHOLD = 20;
   const POWER_BUS_PENALTY_PER_EXTRA_SURGE = 0.08;
+  const EDDY_RESISTANCE_THRESHOLD = 80;
+  const EDDY_PULL_DURATION = 0.75;
+  const EDDY_PULL_COOLDOWN = 1.25;
+  const EDDY_REVERSE_SPEED_MULTIPLIER = 1.4;
   const RESISTANCE_PRESETS = [
     { key: "1", value: 10 },
     { key: "2", value: 55 },
@@ -153,6 +157,8 @@
   const thermalVentValue = document.getElementById("thermal-vent-value");
   const powerBusPanel = document.getElementById("power-bus-readout");
   const powerBusValue = document.getElementById("power-bus-value");
+  const eddyPanel = document.getElementById("eddy-readout");
+  const eddyValue = document.getElementById("eddy-value");
   const resistancePresetButtons = Array.from(
     document.querySelectorAll("[data-resistance-preset]")
   );
@@ -205,6 +211,11 @@
     { x: 720, y: 490, baseY: 590, radiusX: 88, radiusY: 112, phase: 1.3, active: false },
     { x: 800, y: 630, baseY: 714, radiusX: 88, radiusY: 112, phase: 2.2, active: false }
   ];
+  const abyssalEddies = [
+    { x: 760, y: 350, radiusX: 108, radiusY: 72, phase: 0.3 },
+    { x: 620, y: 490, radiusX: 112, radiusY: 74, phase: 2.1 },
+    { x: 760, y: 630, radiusX: 108, radiusY: 72, phase: 4.2 }
+  ];
   const serpentineRoute = [
     { x: 480, y: 350 },
     { x: 900, y: 350 },
@@ -245,6 +256,10 @@
       thermalVentExposure: 0,
       buoyancyOffset: 0,
       inDepthGradient: false,
+      eddyExposure: 0,
+      eddyPullRemaining: 0,
+      eddyCooldownRemaining: 0,
+      routeMovementDirection: 1,
       previousX: x,
       previousY: y
     };
@@ -734,6 +749,75 @@
     return exposure;
   }
 
+  function getAbyssalEddyExposure(x, y) {
+    let exposure = 0;
+    for (const eddy of abyssalEddies) {
+      const offsetX = (x - eddy.x) / eddy.radiusX;
+      const offsetY = (y - eddy.y) / eddy.radiusY;
+      const distance = Math.hypot(offsetX, offsetY);
+      if (distance < 1) {
+        exposure = Math.max(exposure, clamp((1 - distance) / 0.4, 0, 1));
+      }
+    }
+    return exposure;
+  }
+
+  function updateAbyssalEddies(dt) {
+    for (const pod of ballastPods) {
+      const node = rheostatNodes[pod.nodeIndex];
+      pod.eddyExposure = getAbyssalEddyExposure(pod.x, pod.y);
+      if (node.resistanceOhms <= EDDY_RESISTANCE_THRESHOLD) {
+        pod.eddyPullRemaining = 0;
+        pod.eddyCooldownRemaining = 0;
+        continue;
+      }
+
+      if (pod.eddyPullRemaining > 0) {
+        pod.eddyPullRemaining = Math.max(0, pod.eddyPullRemaining - dt);
+        if (pod.eddyPullRemaining === 0) {
+          pod.eddyCooldownRemaining = EDDY_PULL_COOLDOWN;
+        }
+      } else if (pod.eddyCooldownRemaining > 0) {
+        pod.eddyCooldownRemaining = Math.max(0, pod.eddyCooldownRemaining - dt);
+      } else if (pod.eddyExposure > 0) {
+        pod.eddyPullRemaining = EDDY_PULL_DURATION;
+      }
+    }
+  }
+
+  function syncEddyReadout() {
+    let highResistanceNodeCount = 0;
+    let pulledPodCount = 0;
+    for (const node of rheostatNodes) {
+      if (node.resistanceOhms > EDDY_RESISTANCE_THRESHOLD) {
+        highResistanceNodeCount += 1;
+      }
+    }
+    for (const pod of ballastPods) {
+      if (pod.eddyPullRemaining > 0) pulledPodCount += 1;
+    }
+
+    const status = pulledPodCount > 0
+      ? `REVERSE CURRENT · ${pulledPodCount} POD${pulledPodCount === 1 ? "" : "S"}`
+      : highResistanceNodeCount > 0
+        ? "EDDY RISK · THROTTLE ≤80 Ω"
+        : "CLEAR · THROTTLE ≤80 Ω";
+    if (eddyValue.value !== status) {
+      eddyValue.value = status;
+    }
+    eddyPanel.classList.toggle("is-eddy-risk", highResistanceNodeCount > 0);
+    eddyPanel.classList.toggle("is-eddy-active", pulledPodCount > 0);
+
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const hasHighResistance = rheostatNodes[i].resistanceOhms > EDDY_RESISTANCE_THRESHOLD;
+      const hasPodInReverse = ballastPods.some(
+        (pod) => pod.nodeIndex === i && pod.eddyPullRemaining > 0
+      );
+      nodeCards[i].classList.toggle("is-eddy-risk", hasHighResistance);
+      nodeCards[i].classList.toggle("is-eddy-active", hasPodInReverse);
+    }
+  }
+
   function updateThermalVents(dt) {
     const nextActiveVentIndex =
       Math.floor(sceneTime / THERMAL_VENT_SWITCH_DURATION) % thermalVents.length;
@@ -1089,6 +1173,7 @@
   syncDepthHazard();
   syncCapacitor();
   syncPowerBus();
+  syncEddyReadout();
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -1133,16 +1218,25 @@
   function advancePod(pod, dt) {
     pod.previousX = pod.x;
     pod.previousY = pod.y;
+    pod.routeMovementDirection = pod.eddyPullRemaining > 0 ? -1 : 1;
 
     if (pod.waitTime > 0) {
       pod.waitTime = Math.max(0, pod.waitTime - dt);
       return;
     }
 
-    let remaining = rheostatNodes[pod.nodeIndex].ballastSpeed * dt;
+    const routeDirection = pod.routeMovementDirection;
+    const routeLength = pod.route.length;
+    let remaining =
+      rheostatNodes[pod.nodeIndex].ballastSpeed *
+      dt *
+      (routeDirection < 0 ? EDDY_REVERSE_SPEED_MULTIPLIER : 1);
     let transitions = 0;
-    while (remaining > 0.0001 && transitions < pod.route.length + 1) {
-      const waypoint = pod.route[pod.waypointIndex];
+    while (remaining > 0.0001 && transitions < routeLength + 1) {
+      const targetWaypointIndex =
+        (pod.waypointIndex + (routeDirection < 0 ? -1 : 0) + routeLength) %
+        routeLength;
+      const waypoint = pod.route[targetWaypointIndex];
       const dx = waypoint.x - pod.x;
       const dy = waypoint.y - pod.y;
       const distance = Math.hypot(dx, dy);
@@ -1151,7 +1245,8 @@
         pod.x = waypoint.x;
         pod.y = waypoint.y;
         remaining -= distance;
-        pod.waypointIndex = (pod.waypointIndex + 1) % pod.route.length;
+        pod.waypointIndex =
+          (pod.waypointIndex + routeDirection + routeLength) % routeLength;
         transitions += 1;
         continue;
       }
@@ -1164,7 +1259,12 @@
       remaining = 0;
     }
 
-    const nextWaypoint = pod.route[pod.waypointIndex];
+    const nextWaypointIndex =
+      (pod.waypointIndex +
+        (routeDirection < 0 ? -1 : 0) +
+        routeLength) %
+      routeLength;
+    const nextWaypoint = pod.route[nextWaypointIndex];
     pod.angle = Math.atan2(nextWaypoint.y - pod.y, nextWaypoint.x - pod.x);
     pod.phase += dt * 1.4;
   }
@@ -1193,6 +1293,7 @@
   }
 
   function junctionCrossingFraction(pod) {
+    if (pod.routeMovementDirection < 0) return null;
     const movementX = pod.x - pod.previousX;
     if (movementX === 0) return null;
 
@@ -1228,6 +1329,8 @@
     updateDepthGradientEffects();
     updateThermalVents(dt);
     updateCoilThermalState(dt);
+    updateAbyssalEddies(dt);
+    syncEddyReadout();
     oxygenSeconds = Math.max(0, oxygenSeconds - dt);
     syncOxygen();
     if (comboWindowRemaining > 0) {
@@ -1739,6 +1842,71 @@
     }
   }
 
+  function drawAbyssalEddies() {
+    for (let i = 0; i < abyssalEddies.length; i += 1) {
+      const eddy = abyssalEddies[i];
+      let isAtRisk = false;
+      let isPulling = false;
+      for (const pod of ballastPods) {
+        const offsetX = (pod.x - eddy.x) / eddy.radiusX;
+        const offsetY = (pod.y - eddy.y) / eddy.radiusY;
+        if (Math.hypot(offsetX, offsetY) >= 1.2) continue;
+        if (
+          rheostatNodes[pod.nodeIndex].resistanceOhms >
+          EDDY_RESISTANCE_THRESHOLD
+        ) {
+          isAtRisk = true;
+          isPulling = isPulling || pod.eddyPullRemaining > 0;
+        }
+      }
+
+      const color = isPulling
+        ? "255, 166, 112"
+        : isAtRisk
+          ? "225, 190, 132"
+          : "106, 208, 225";
+      const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 2 + eddy.phase);
+      context.save();
+      context.globalCompositeOperation = "screen";
+      context.fillStyle = `rgba(29, 100, 125, ${0.025 + pulse * 0.025})`;
+      context.beginPath();
+      context.ellipse(
+        eddy.x,
+        eddy.y,
+        eddy.radiusX,
+        eddy.radiusY,
+        0,
+        0,
+        Math.PI * 2
+      );
+      context.fill();
+
+      for (let ring = 0; ring < 3; ring += 1) {
+        const rotation = sceneTime * (isPulling ? -1.6 : 0.32) + eddy.phase + ring * 2;
+        context.strokeStyle = `rgba(${color}, ${(isAtRisk ? 0.12 : 0.07) + pulse * 0.06})`;
+        context.lineWidth = isPulling ? 1.8 : 1;
+        context.beginPath();
+        context.ellipse(
+          eddy.x,
+          eddy.y,
+          eddy.radiusX * (0.36 + ring * 0.27),
+          eddy.radiusY * (0.36 + ring * 0.27),
+          0,
+          rotation,
+          rotation + Math.PI * 1.45
+        );
+        context.stroke();
+      }
+
+      context.fillStyle = `rgba(${color}, ${isAtRisk ? 0.72 : 0.42})`;
+      context.font = "700 8px Segoe UI, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(`EDDY ${i + 1}`, eddy.x, eddy.y + eddy.radiusY + 10);
+      context.restore();
+    }
+  }
+
   function drawThermalVents() {
     for (const vent of thermalVents) {
       const pulse = vent.active
@@ -1926,6 +2094,7 @@
     context.save();
     for (const pod of ballastPods) {
       const isHeavyOre = pod.podClass === "heavyOre";
+      const isReversing = pod.eddyPullRemaining > 0;
       const speedRatio =
         rheostatNodes[pod.nodeIndex].ballastSpeed / MAX_BALLAST_SPEED;
       const bob = Math.sin(pod.phase) * 2;
@@ -1937,7 +2106,12 @@
       context.globalCompositeOperation = "lighter";
       const wake = context.createLinearGradient(-125, 0, -28, 0);
       wake.addColorStop(0, "rgba(233, 190, 103, 0)");
-      wake.addColorStop(1, `rgba(233, 190, 103, ${0.08 + speedRatio * 0.22})`);
+      wake.addColorStop(
+        1,
+        isReversing
+          ? `rgba(255, 149, 105, ${0.2 + speedRatio * 0.24})`
+          : `rgba(233, 190, 103, ${0.08 + speedRatio * 0.22})`
+      );
       context.fillStyle = wake;
       context.fillRect(-125, -3, 98, 6);
 
@@ -1965,7 +2139,11 @@
       context.globalCompositeOperation = "source-over";
       context.lineWidth = 1;
       context.fillStyle = "#071925";
-      context.strokeStyle = isHeavyOre ? "#d3a75d" : "#82e6df";
+      context.strokeStyle = isReversing
+        ? "#ffad78"
+        : isHeavyOre
+          ? "#d3a75d"
+          : "#82e6df";
       context.beginPath();
       context.moveTo(-43, -9);
       context.lineTo(-33, -17);
@@ -2154,6 +2332,7 @@
       );
     }
     drawBackground();
+    drawAbyssalEddies();
     drawThermalVents();
     drawConveyors();
     drawJunctionProximityRings();
