@@ -30,11 +30,79 @@
   const SWITCHYARD_CENTER_Y = 490;
   const JUNCTION_GATE_TOLERANCE = 18;
   const PASS_PAIR_WINDOW = 4.5;
-  const COMBO_CHAIN_WINDOW = 30;
-  const STARTING_OXYGEN_SECONDS = 60;
-  const MIN_OXYGEN_BONUS = 2;
-  const MAX_OXYGEN_BONUS = 4.5;
-  const CLEAN_PASS_QUOTA = 40;
+  const STAGE_BALANCE_PROFILES = [
+    {
+      level: 1,
+      title: "Pressure Primer",
+      cleanPassQuota: 12,
+      startingOxygen: 72,
+      oxygenDecayRate: 0.9,
+      comboGraceSeconds: 28,
+      minimumPassBonus: 1.2,
+      maximumPassBonus: 2.2
+    },
+    {
+      level: 2,
+      title: "Thermal Shelf",
+      cleanPassQuota: 16,
+      startingOxygen: 70,
+      oxygenDecayRate: 0.93,
+      comboGraceSeconds: 26,
+      minimumPassBonus: 1.15,
+      maximumPassBonus: 2.15
+    },
+    {
+      level: 3,
+      title: "Hadal Switchyard",
+      cleanPassQuota: 20,
+      startingOxygen: 68,
+      oxygenDecayRate: 0.96,
+      comboGraceSeconds: 24,
+      minimumPassBonus: 1.1,
+      maximumPassBonus: 2.1
+    },
+    {
+      level: 4,
+      title: "Pressure Rift",
+      cleanPassQuota: 24,
+      startingOxygen: 66,
+      oxygenDecayRate: 1,
+      comboGraceSeconds: 23,
+      minimumPassBonus: 1.05,
+      maximumPassBonus: 2.05
+    },
+    {
+      level: 5,
+      title: "Tectonic Fault Line",
+      cleanPassQuota: 28,
+      startingOxygen: 64,
+      oxygenDecayRate: 1.03,
+      comboGraceSeconds: 22,
+      minimumPassBonus: 1,
+      maximumPassBonus: 2
+    },
+    {
+      level: 6,
+      title: "Mariana Abyssal Gate",
+      cleanPassQuota: 32,
+      startingOxygen: 66,
+      oxygenDecayRate: 1.06,
+      comboGraceSeconds: 21,
+      minimumPassBonus: 1,
+      maximumPassBonus: 2.1
+    },
+    {
+      level: 7,
+      title: "Challenger Deep Core Finale",
+      cleanPassQuota: 40,
+      startingOxygen: 72,
+      oxygenDecayRate: 1.1,
+      comboGraceSeconds: 20,
+      minimumPassBonus: 1,
+      maximumPassBonus: 2.2
+    }
+  ];
+  const NEAR_MISS_BONUS_MULTIPLIER = 0.5;
   const PODS_PER_CONVEYOR = 3;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
@@ -171,8 +239,14 @@
     document.getElementById("hull-pips-d")
   ];
   const intersectionValue = document.getElementById("intersection-value");
+  const sceneElement = document.querySelector(".scene");
+  const stageKicker = document.querySelector(".panel-kicker");
+  const stageTitle = document.getElementById("rheostat-title");
+  const stageBalanceValue = document.getElementById("stage-balance-readout");
+  const nextStageButton = document.getElementById("next-stage-button");
   const oxygenValue = document.getElementById("oxygen-value");
   const comboValue = document.getElementById("combo-value");
+  const comboGraceValue = document.getElementById("combo-grace-value");
   const oxygenBonusValue = document.getElementById("oxygen-bonus-value");
   const comboMessage = document.getElementById("combo-message");
   const cleanPassValue = document.getElementById("clean-pass-value");
@@ -303,6 +377,7 @@
       eddyExposure: 0,
       eddyPullRemaining: 0,
       eddyCooldownRemaining: 0,
+      nearMissPendingUntil: -1,
       routeMovementDirection: 1,
       previousX: x,
       previousY: y
@@ -344,14 +419,17 @@
   const displayedHeat = [-1, -1];
   const displayedBallastSpeed = [-1, -1];
   let displayedOxygenTenths = -1;
-  let oxygenSeconds = STARTING_OXYGEN_SECONDS;
+  let activeStageIndex = 0;
+  let activeStage = STAGE_BALANCE_PROFILES[activeStageIndex];
+  let stageComplete = false;
+  let oxygenSeconds = activeStage.startingOxygen;
   let comboStreak = 0;
   let cleanPassComboStreak = 0;
   let capacitorAwardedForStreak = false;
   let capacitorCharged = false;
   let capacitorFreezeRemaining = 0;
   let comboWindowRemaining = 0;
-  let nearMissPendingUntil = -1;
+  let displayedComboGraceTenths = -1;
   let activeNodeIndex = 0;
   let cleanPassCount = 0;
   let activeThermalVentIndex = 0;
@@ -673,10 +751,118 @@
   }
 
   function syncCleanPassQuota() {
-    cleanPassValue.value = `${cleanPassCount} / ${CLEAN_PASS_QUOTA}`;
+    cleanPassValue.value = `${cleanPassCount} / ${activeStage.cleanPassQuota}`;
+    cleanPassMeter.setAttribute("aria-valuemax", String(activeStage.cleanPassQuota));
     cleanPassMeter.setAttribute("aria-valuenow", String(cleanPassCount));
-    cleanPassFill.style.transform = `scaleX(${cleanPassCount / CLEAN_PASS_QUOTA})`;
-    quotaReadout.classList.toggle("is-complete", cleanPassCount === CLEAN_PASS_QUOTA);
+    cleanPassMeter.setAttribute(
+      "aria-label",
+      `${activeStage.title} clean pass quota`
+    );
+    cleanPassFill.style.transform =
+      `scaleX(${cleanPassCount / activeStage.cleanPassQuota})`;
+    quotaReadout.classList.toggle(
+      "is-complete",
+      cleanPassCount === activeStage.cleanPassQuota
+    );
+  }
+
+  function syncStageDisplay() {
+    const level = String(activeStage.level).padStart(2, "0");
+    stageKicker.textContent = `Level ${level} / ${activeStage.title}`;
+    stageTitle.textContent = activeStage.title;
+    sceneElement.setAttribute(
+      "aria-label",
+      `Level ${activeStage.level}: ${activeStage.title}`
+    );
+    document.title =
+      `Abyssal Trench: Level ${activeStage.level} - ${activeStage.title}`;
+    stageBalanceValue.textContent =
+      `OXYGEN DRAIN ${activeStage.oxygenDecayRate.toFixed(2)}× · ` +
+      `COMBO GRACE ${activeStage.comboGraceSeconds}s · ` +
+      `CLEAN PASS BONUS +${activeStage.minimumPassBonus.toFixed(1)}–` +
+      `${activeStage.maximumPassBonus.toFixed(1)}s`;
+
+    nextStageButton.hidden = !stageComplete;
+    const nextStage = STAGE_BALANCE_PROFILES[activeStageIndex + 1];
+    nextStageButton.disabled = stageComplete && !nextStage;
+    nextStageButton.textContent = nextStage
+      ? `Continue to Level ${nextStage.level}`
+      : "Campaign Complete";
+  }
+
+  function startNextStage() {
+    const nextStage = STAGE_BALANCE_PROFILES[activeStageIndex + 1];
+    if (!stageComplete || !nextStage) return;
+
+    activeStageIndex += 1;
+    activeStage = nextStage;
+    stageComplete = false;
+    cleanPassCount = 0;
+    oxygenSeconds = activeStage.startingOxygen;
+    comboStreak = 0;
+    cleanPassComboStreak = 0;
+    capacitorAwardedForStreak = false;
+    capacitorCharged = false;
+    capacitorFreezeRemaining = 0;
+    comboWindowRemaining = 0;
+    displayedComboGraceTenths = -1;
+    comboValue.value = "x1";
+    oxygenBonusValue.value = "--";
+
+    depthHazard.state = "telegraph";
+    depthHazard.elapsed = 0;
+    depthHazard.duration = DEPTH_HAZARD_DURATIONS.telegraph;
+    depthHazard.pressure = 0;
+    depthHazard.waveIndex = 0;
+    intersectionImpact.life = 0;
+    screenShake.remaining = 0;
+    screenShake.intensity = 0;
+    crushSparks.length = 0;
+    setJunctionState("CORE GATES CLEAR", "");
+
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const node = rheostatNodes[i];
+      node.coilHeat = 0;
+      node.thermalLockoutRemaining = 0;
+      node.hullIntegrity = 3;
+      node.damageFlashRemaining = 0;
+      node.crushDamagedThisCycle = false;
+      node.ballastSpeed = MAX_BALLAST_SPEED * RESISTANCE_MIN / node.resistanceOhms;
+      syncHullIntegrity(i);
+    }
+    for (const pod of ballastPods) {
+      pod.depthGradientExposure = 0;
+      pod.inDepthGradient = false;
+      pod.eddyExposure = 0;
+      pod.eddyPullRemaining = 0;
+      pod.eddyCooldownRemaining = 0;
+      pod.nearMissPendingUntil = -1;
+    }
+    activeThermalVentIndex = 0;
+    thermalVentValue.value = "CORE VENT 1 · UPDRAFT";
+
+    syncStageDisplay();
+    syncCleanPassQuota();
+    syncOxygen();
+    syncComboGrace();
+    syncControls();
+    syncHeat();
+    syncThermalLockouts();
+    syncBallastSpeed();
+    syncDepthHazard();
+    syncCapacitor();
+    syncPowerBus();
+    syncEddyReadout();
+    comboMessage.textContent =
+      `Level ${activeStage.level}: reach ${activeStage.cleanPassQuota} clean passes`;
+  }
+
+  function completeCurrentStage() {
+    stageComplete = true;
+    syncStageDisplay();
+    comboMessage.textContent = activeStageIndex === STAGE_BALANCE_PROFILES.length - 1
+      ? "CHALLENGER DEEP CORE FINALE COMPLETE · CAMPAIGN COMPLETE"
+      : `LEVEL ${activeStage.level} COMPLETE · CONTINUE TO LEVEL ${activeStage.level + 1}`;
   }
 
   function syncDepthHazard() {
@@ -1011,6 +1197,16 @@
     oxygenValue.classList.toggle("is-critical", oxygenSeconds <= 10);
   }
 
+  function syncComboGrace() {
+    const remainingTenths = Math.ceil(comboWindowRemaining * 10);
+    if (remainingTenths === displayedComboGraceTenths) return;
+
+    displayedComboGraceTenths = remainingTenths;
+    comboGraceValue.value = remainingTenths > 0
+      ? `${(remainingTenths / 10).toFixed(1)}s`
+      : "READY";
+  }
+
   function setJunctionState(label, kind) {
     intersectionValue.value = label;
     intersectionValue.classList.toggle("is-contact", kind === "near");
@@ -1018,9 +1214,12 @@
   }
 
   function awardJunctionPass(kind, gate) {
+    if (stageComplete) return;
+
     let capacitorChargedNow = false;
     comboStreak = Math.min(comboStreak + 1, 8);
-    comboWindowRemaining = COMBO_CHAIN_WINDOW;
+    comboWindowRemaining = activeStage.comboGraceSeconds;
+    syncComboGrace();
     playComboChime(comboStreak);
 
     if (kind === "CLEAN PASS") {
@@ -1042,30 +1241,38 @@
       syncCapacitor();
     }
 
-    const extension =
-      MIN_OXYGEN_BONUS +
-      ((comboStreak - 1) / 7) * (MAX_OXYGEN_BONUS - MIN_OXYGEN_BONUS);
+    const comboBonus =
+      activeStage.minimumPassBonus +
+      ((comboStreak - 1) / 7) *
+        (activeStage.maximumPassBonus - activeStage.minimumPassBonus);
+    const extension = kind === "CLEAN PASS"
+      ? comboBonus
+      : comboBonus * NEAR_MISS_BONUS_MULTIPLIER;
     oxygenSeconds += extension;
-    if (kind === "CLEAN PASS" && cleanPassCount < CLEAN_PASS_QUOTA) {
+    if (
+      kind === "CLEAN PASS" &&
+      cleanPassCount < activeStage.cleanPassQuota
+    ) {
       cleanPassCount += 1;
       syncCleanPassQuota();
     }
     comboValue.value = `x${comboStreak}`;
     oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
     const junctionMessage = `${gate.id} · ${kind}`;
-    const quotaMessage =
-      cleanPassCount === CLEAN_PASS_QUOTA ? " · CHALLENGER DEEP CORE FINALE COMPLETE" : "";
     const capacitorMessage = capacitorChargedNow
       ? " · BALLAST PULSE CHARGED"
       : "";
     comboMessage.textContent =
-      `${junctionMessage} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${capacitorMessage}${quotaMessage}`;
+      `${junctionMessage} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${capacitorMessage}`;
     intersectionImpact.x = gate.x;
     intersectionImpact.y = gate.y;
     intersectionImpact.life = INTERSECTION_FLASH_TIME;
     intersectionImpact.kind = kind === "NEAR MISS" ? "near" : "clean";
     setJunctionState(junctionMessage, intersectionImpact.kind);
     syncOxygen();
+    if (cleanPassCount === activeStage.cleanPassQuota) {
+      completeCurrentStage();
+    }
   }
 
   function setResistance(nodeIndex, value) {
@@ -1135,6 +1342,8 @@
       );
     });
   }
+
+  nextStageButton.addEventListener("click", startNextStage);
 
   soundToggle.addEventListener("click", () => {
     soundEnabled = !soundEnabled;
@@ -1215,7 +1424,9 @@
   syncHeat();
   syncThermalLockouts();
   syncBallastSpeed();
+  syncStageDisplay();
   syncOxygen();
+  syncComboGrace();
   syncCleanPassQuota();
   for (let i = 0; i < rheostatNodes.length; i += 1) {
     syncHullIntegrity(i);
@@ -1363,13 +1574,15 @@
     return null;
   }
 
-  function registerJunctionPass(time, gate) {
-    const isNearMiss = time <= nearMissPendingUntil;
+  function registerJunctionPass(time, gate, pod) {
+    const isNearMiss = time <= pod.nearMissPendingUntil;
     awardJunctionPass(isNearMiss ? "NEAR MISS" : "CLEAN PASS", gate);
-    if (isNearMiss) nearMissPendingUntil = -1;
+    if (isNearMiss) pod.nearMissPendingUntil = -1;
   }
 
   function update(dt) {
+    if (stageComplete) return;
+
     sceneTime += dt;
     updateDepthHazard(dt);
     updateDamageFeedback(dt);
@@ -1381,7 +1594,10 @@
     updateCoilThermalState(dt);
     updateAbyssalEddies(dt);
     syncEddyReadout();
-    oxygenSeconds = Math.max(0, oxygenSeconds - dt);
+    oxygenSeconds = Math.max(
+      0,
+      oxygenSeconds - dt * activeStage.oxygenDecayRate
+    );
     syncOxygen();
     if (comboWindowRemaining > 0) {
       comboWindowRemaining = Math.max(0, comboWindowRemaining - dt);
@@ -1392,6 +1608,7 @@
         syncCapacitor();
         comboValue.value = "x1";
       }
+      syncComboGrace();
     }
 
     const powerBusSpeedMultiplier = syncPowerBus();
@@ -1528,7 +1745,8 @@
         intersectionImpact.y = (firstHitY + secondHitY) / 2;
         intersectionImpact.life = INTERSECTION_FLASH_TIME;
         intersectionImpact.kind = "near";
-        nearMissPendingUntil = sceneTime + PASS_PAIR_WINDOW;
+        firstPod.nearMissPendingUntil = sceneTime + PASS_PAIR_WINDOW;
+        secondPod.nearMissPendingUntil = sceneTime + PASS_PAIR_WINDOW;
         setJunctionState("NEAR MISS", "near");
       }
     }
@@ -1538,7 +1756,8 @@
       if (crossing !== null) {
         registerJunctionPass(
           sceneTime - dt + crossing.fraction * dt,
-          crossing.gate
+          crossing.gate,
+          pod
         );
       }
     }

@@ -79,6 +79,14 @@ body {
   font-size: 11px;
 }
 
+.stage-balance-readout {
+  margin: -8px 0 12px;
+  color: #8cebc3;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
 .depth-hazard {
   margin-bottom: 12px;
   padding: 10px 12px 9px;
@@ -720,6 +728,41 @@ body {
   transition: transform 160ms ease;
 }
 
+.stage-next-button {
+  width: 100%;
+  min-height: 36px;
+  margin-top: 10px;
+  border: 1px solid rgba(115, 218, 227, 0.35);
+  border-radius: 6px;
+  background: rgba(21, 71, 79, 0.72);
+  color: #8cebc3;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.stage-next-button[hidden] {
+  display: none;
+}
+
+.stage-next-button:hover:not(:disabled) {
+  border-color: rgba(115, 218, 227, 0.72);
+  background: rgba(21, 71, 79, 0.92);
+}
+
+.stage-next-button:focus-visible {
+  outline: 2px solid #8cebc3;
+  outline-offset: 2px;
+}
+
+.stage-next-button:disabled {
+  color: #7897a2;
+  cursor: default;
+}
+
 .quota-readout.is-complete .control-heading,
 .quota-readout.is-complete .control-heading output {
   color: #8cebc3;
@@ -753,7 +796,7 @@ body {
 
 .run-readouts {
   display: grid;
-  grid-template-columns: 1fr 0.7fr 1.1fr;
+  grid-template-columns: 1fr 0.65fr 0.95fr 0.9fr;
   gap: 8px;
   margin-top: 15px;
   padding: 11px 0 9px;
@@ -829,7 +872,7 @@ body {
   }
 
   .run-readouts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
   }
 
