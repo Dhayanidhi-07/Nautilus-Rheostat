@@ -37,8 +37,26 @@
   const CLEAN_PASS_QUOTA = 24;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
-  const DEPTH_GRADIENT_SWEEP_START_X = SWITCHYARD_CENTER_X - 260;
-  const DEPTH_GRADIENT_SWEEP_END_X = SWITCHYARD_CENTER_X + 260;
+  const DEPTH_WAVES = [
+    {
+      axis: "horizontal",
+      sector: "NORTH SECTOR",
+      startX: 300,
+      endX: 980,
+      centerY: 350,
+      radiusX: 175,
+      radiusY: 95
+    },
+    {
+      axis: "vertical",
+      sector: "EAST SECTOR",
+      centerX: 900,
+      startY: 250,
+      endY: 700,
+      radiusX: 135,
+      radiusY: 120
+    }
+  ];
   const THERMAL_VENT_MAX_BOOST = 0.45;
   const THERMAL_VENT_BUOYANCY_OFFSET = 12;
   const THERMAL_VENT_SWITCH_DURATION = 3.2;
@@ -253,7 +271,8 @@
     state: "telegraph",
     elapsed: 0,
     duration: DEPTH_HAZARD_DURATIONS.telegraph,
-    pressure: 0
+    pressure: 0,
+    waveIndex: 0
   };
   const crushSparks = [];
   const screenShake = { remaining: 0, duration: 0, intensity: 0 };
@@ -566,10 +585,12 @@
       depthHazardPanel.classList.toggle("is-crushing", depthHazard.state === "crushing");
       depthHazardPanel.classList.toggle("is-receding", depthHazard.state === "receding");
 
+      const wave = DEPTH_WAVES[depthHazard.waveIndex];
+      const axis = wave.axis.toUpperCase();
       const warning = {
-        telegraph: "PRESSURE FRONT INCOMING · PREPARE",
-        crushing: "PRESSURE FRONT ACTIVE · CROSS THE GATE",
-        receding: "PRESSURE RECEDING · PASSAGE OPEN"
+        telegraph: `${axis} WAVE INCOMING · ${wave.sector}`,
+        crushing: `${axis} WAVE ACTIVE · ${wave.sector}`,
+        receding: `${axis} WAVE RECEDING · ${wave.sector}`
       };
       hazardWarningText.textContent = warning[depthHazard.state];
     }
@@ -599,17 +620,31 @@
     syncDepthHazard();
   }
 
-  function getDepthGradientCenterX() {
-    const progress = clamp(depthHazard.elapsed / depthHazard.duration, 0, 1);
-    return (
-      DEPTH_GRADIENT_SWEEP_START_X +
-      (DEPTH_GRADIENT_SWEEP_END_X - DEPTH_GRADIENT_SWEEP_START_X) * progress
-    );
+  function getDepthGradientCenter() {
+    const wave = DEPTH_WAVES[depthHazard.waveIndex];
+    const progress =
+      depthHazard.state === "crushing"
+        ? clamp(depthHazard.elapsed / depthHazard.duration, 0, 1)
+        : depthHazard.state === "receding"
+          ? 1
+          : 0;
+    if (wave.axis === "horizontal") {
+      return {
+        x: wave.startX + (wave.endX - wave.startX) * progress,
+        y: wave.centerY
+      };
+    }
+    return {
+      x: wave.centerX,
+      y: wave.startY + (wave.endY - wave.startY) * progress
+    };
   }
 
   function getDepthGradientExposure(x, y) {
-    const offsetX = (x - getDepthGradientCenterX()) / DEPTH_GRADIENT_RADIUS_X;
-    const offsetY = (y - SWITCHYARD_CENTER_Y) / DEPTH_GRADIENT_RADIUS_Y;
+    const wave = DEPTH_WAVES[depthHazard.waveIndex];
+    const center = getDepthGradientCenter();
+    const offsetX = (x - center.x) / wave.radiusX;
+    const offsetY = (y - center.y) / wave.radiusY;
     const distance = Math.hypot(offsetX, offsetY);
     if (distance >= 1) return 0;
     return clamp((1 - distance) / 0.32, 0, 1) * depthHazard.pressure;
@@ -736,6 +771,10 @@
         crushing: "receding",
         receding: "telegraph"
       }[depthHazard.state];
+      if (depthHazard.state === "receding") {
+        depthHazard.waveIndex =
+          (depthHazard.waveIndex + 1) % DEPTH_WAVES.length;
+      }
       setDepthHazardState(nextState);
     }
 
@@ -1217,12 +1256,17 @@
   }
 
   function drawSonarWarning() {
-    const centerX = SWITCHYARD_CENTER_X;
-    const centerY = 138;
+    const wave = DEPTH_WAVES[depthHazard.waveIndex];
+    const center = getDepthGradientCenter();
     const cycle = depthHazard.elapsed / 1.45;
 
     context.save();
     context.globalCompositeOperation = "lighter";
+    context.translate(center.x, center.y);
+    context.scale(
+      wave.radiusX / DEPTH_GRADIENT_RADIUS_X,
+      wave.radiusY / DEPTH_GRADIENT_RADIUS_Y
+    );
     for (let ring = 0; ring < 3; ring += 1) {
       const phase = (cycle + ring / 3) % 1;
       const radius = 16 + phase * 188;
@@ -1235,26 +1279,26 @@
 
     const sweepAngle = (depthHazard.elapsed * 2.8) % (Math.PI * 2);
     const sweep = context.createLinearGradient(
-      centerX,
-      centerY,
-      centerX + Math.cos(sweepAngle) * 168,
-      centerY + Math.sin(sweepAngle) * 168
+      0,
+      0,
+      Math.cos(sweepAngle) * 168,
+      Math.sin(sweepAngle) * 168
     );
     sweep.addColorStop(0, "rgba(102, 241, 227, 0.36)");
     sweep.addColorStop(1, "rgba(102, 241, 227, 0)");
     context.strokeStyle = sweep;
     context.lineWidth = 2;
     context.beginPath();
-    context.moveTo(centerX, centerY);
+    context.moveTo(0, 0);
     context.lineTo(
-      centerX + Math.cos(sweepAngle) * 168,
-      centerY + Math.sin(sweepAngle) * 168
+      Math.cos(sweepAngle) * 168,
+      Math.sin(sweepAngle) * 168
     );
     context.stroke();
 
     context.fillStyle = "rgba(127, 247, 234, 0.82)";
     context.beginPath();
-    context.arc(centerX, centerY, 3.5, 0, Math.PI * 2);
+    context.arc(0, 0, 3.5, 0, Math.PI * 2);
     context.fill();
     context.restore();
   }
@@ -1322,11 +1366,15 @@
   function drawDepthGradientField() {
     if (depthHazard.state !== "crushing") return;
 
-    const centerX = getDepthGradientCenterX();
+    const wave = DEPTH_WAVES[depthHazard.waveIndex];
+    const center = getDepthGradientCenter();
     const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 9);
     context.save();
-    context.translate(centerX, SWITCHYARD_CENTER_Y);
-    context.scale(1, DEPTH_GRADIENT_RADIUS_Y / DEPTH_GRADIENT_RADIUS_X);
+    context.translate(center.x, center.y);
+    context.scale(
+      wave.radiusX / DEPTH_GRADIENT_RADIUS_X,
+      wave.radiusY / DEPTH_GRADIENT_RADIUS_Y
+    );
     const field = context.createRadialGradient(0, 0, 18, 0, 0, DEPTH_GRADIENT_RADIUS_X);
     field.addColorStop(0, `rgba(255, 91, 67, ${0.13 + pulse * 0.06})`);
     field.addColorStop(0.62, `rgba(247, 126, 74, ${0.09 + pulse * 0.04})`);
@@ -1336,15 +1384,24 @@
     context.arc(0, 0, DEPTH_GRADIENT_RADIUS_X, 0, Math.PI * 2);
     context.fill();
 
-    const leadingEdgeX = DEPTH_GRADIENT_RADIUS_X * 0.68;
     context.strokeStyle = `rgba(255, 195, 126, ${0.62 + pulse * 0.22})`;
     context.lineWidth = 2.5;
     context.beginPath();
-    context.moveTo(leadingEdgeX, -92);
-    context.lineTo(leadingEdgeX, 92);
-    context.moveTo(leadingEdgeX + 9, -11);
-    context.lineTo(leadingEdgeX + 22, 0);
-    context.lineTo(leadingEdgeX + 9, 11);
+    if (wave.axis === "horizontal") {
+      const leadingEdgeX = DEPTH_GRADIENT_RADIUS_X * 0.68;
+      context.moveTo(leadingEdgeX, -DEPTH_GRADIENT_RADIUS_Y * 0.7);
+      context.lineTo(leadingEdgeX, DEPTH_GRADIENT_RADIUS_Y * 0.7);
+      context.moveTo(leadingEdgeX + 9, -11);
+      context.lineTo(leadingEdgeX + 22, 0);
+      context.lineTo(leadingEdgeX + 9, 11);
+    } else {
+      const leadingEdgeY = DEPTH_GRADIENT_RADIUS_Y * 0.68;
+      context.moveTo(-DEPTH_GRADIENT_RADIUS_X * 0.7, leadingEdgeY);
+      context.lineTo(DEPTH_GRADIENT_RADIUS_X * 0.7, leadingEdgeY);
+      context.moveTo(-11, leadingEdgeY + 9);
+      context.lineTo(0, leadingEdgeY + 22);
+      context.lineTo(11, leadingEdgeY + 9);
+    }
     context.stroke();
     context.restore();
   }
