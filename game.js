@@ -27,6 +27,8 @@
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
   const CLEAN_PASS_QUOTA = 12;
+  const DEPTH_GRADIENT_RADIUS_X = 178;
+  const DEPTH_GRADIENT_RADIUS_Y = 132;
   const DEPTH_HAZARD_DURATIONS = {
     telegraph: 5,
     crushing: 2.4,
@@ -95,6 +97,7 @@
       resistanceOhms: 55,
       coilHeat: 0,
       hullIntegrity: 3,
+      damageFlashRemaining: 0,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     },
     {
@@ -102,6 +105,7 @@
       resistanceOhms: 55,
       coilHeat: 0,
       hullIntegrity: 3,
+      damageFlashRemaining: 0,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     }
   ];
@@ -123,6 +127,9 @@
       waypointIndex: 1,
       angle: 0,
       waitTime: 0,
+      depthGradientExposure: 0,
+      inDepthGradient: false,
+      crushDamagedThisCycle: false,
       previousX: 420,
       previousY: 490
     },
@@ -141,6 +148,9 @@
       waypointIndex: 1,
       angle: -Math.PI / 2,
       waitTime: 0,
+      depthGradientExposure: 0,
+      inDepthGradient: false,
+      crushDamagedThisCycle: false,
       previousX: 640,
       previousY: 710
     }
@@ -152,6 +162,8 @@
     duration: DEPTH_HAZARD_DURATIONS.telegraph,
     pressure: 0
   };
+  const crushSparks = [];
+  const screenShake = { remaining: 0, duration: 0, intensity: 0 };
   const lastJunctionPasses = [null, null];
   const viewport = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
   let accumulator = 0;
@@ -218,6 +230,10 @@
     for (let i = 0; i < pips.length; i += 1) {
       pips[i].classList.toggle("is-full", i < node.hullIntegrity);
     }
+    nodeCards[nodeIndex].classList.toggle(
+      "is-damaged",
+      node.damageFlashRemaining > 0
+    );
   }
 
   function syncCleanPassQuota() {
@@ -256,7 +272,99 @@
     depthHazard.state = state;
     depthHazard.elapsed = 0;
     depthHazard.duration = DEPTH_HAZARD_DURATIONS[state];
+    if (state === "crushing") {
+      for (const pod of ballastPods) {
+        pod.crushDamagedThisCycle = false;
+        pod.inDepthGradient = false;
+      }
+    }
     syncDepthHazard();
+  }
+
+  function getDepthGradientExposure(x, y) {
+    const offsetX = (x - JUNCTION_X) / DEPTH_GRADIENT_RADIUS_X;
+    const offsetY = (y - JUNCTION_Y) / DEPTH_GRADIENT_RADIUS_Y;
+    const distance = Math.hypot(offsetX, offsetY);
+    if (distance >= 1) return 0;
+    return clamp((1 - distance) / 0.32, 0, 1) * depthHazard.pressure;
+  }
+
+  function emitCrushSparks(x, y) {
+    for (let i = 0; i < 16; i += 1) {
+      const angle = randomBetween(0, Math.PI * 2);
+      const speed = randomBetween(45, 190);
+      const lifetime = randomBetween(0.24, 0.58);
+      crushSparks.push({
+        x,
+        y,
+        velocityX: Math.cos(angle) * speed,
+        velocityY: Math.sin(angle) * speed,
+        radius: randomBetween(1.2, 3),
+        lifetime,
+        maxLifetime: lifetime,
+        hue: randomBetween(24, 48)
+      });
+    }
+  }
+
+  function triggerScreenShake() {
+    screenShake.duration = 0.42;
+    screenShake.remaining = Math.max(screenShake.remaining, screenShake.duration);
+    screenShake.intensity = Math.max(screenShake.intensity, 8);
+  }
+
+  function updateDepthGradientEffects() {
+    for (const pod of ballastPods) {
+      if (depthHazard.state !== "crushing") {
+        pod.depthGradientExposure = 0;
+        pod.inDepthGradient = false;
+        continue;
+      }
+
+      const exposure = getDepthGradientExposure(pod.x, pod.y);
+      const caught = exposure >= 0.12;
+      pod.depthGradientExposure = exposure;
+
+      if (caught && !pod.inDepthGradient) {
+        const node = rheostatNodes[pod.nodeIndex];
+        emitCrushSparks(pod.x, pod.y);
+        triggerScreenShake();
+        if (!pod.crushDamagedThisCycle) {
+          node.hullIntegrity = Math.max(0, node.hullIntegrity - 1);
+          node.damageFlashRemaining = 0.42;
+          pod.crushDamagedThisCycle = true;
+          syncHullIntegrity(pod.nodeIndex);
+        }
+      }
+      pod.inDepthGradient = caught;
+    }
+  }
+
+  function updateDamageFeedback(dt) {
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const node = rheostatNodes[i];
+      if (node.damageFlashRemaining <= 0) continue;
+
+      node.damageFlashRemaining = Math.max(0, node.damageFlashRemaining - dt);
+      if (node.damageFlashRemaining === 0) syncHullIntegrity(i);
+    }
+  }
+
+  function updateCrushSparks(dt) {
+    for (let i = crushSparks.length - 1; i >= 0; i -= 1) {
+      const spark = crushSparks[i];
+      spark.lifetime -= dt;
+      if (spark.lifetime <= 0) {
+        crushSparks.splice(i, 1);
+        continue;
+      }
+
+      spark.x += spark.velocityX * dt;
+      spark.y += spark.velocityY * dt;
+      const drag = Math.exp(-2.2 * dt);
+      spark.velocityX *= drag;
+      spark.velocityY = spark.velocityY * drag + 28 * dt;
+    }
   }
 
   function updateDepthHazard(dt) {
@@ -564,6 +672,11 @@
   function update(dt) {
     sceneTime += dt;
     updateDepthHazard(dt);
+    updateDamageFeedback(dt);
+    updateCrushSparks(dt);
+    screenShake.remaining = Math.max(0, screenShake.remaining - dt);
+    if (screenShake.remaining === 0) screenShake.intensity = 0;
+    updateDepthGradientEffects();
     oxygenSeconds = Math.max(0, oxygenSeconds - dt);
     syncOxygen();
     if (comboWindowRemaining > 0) {
@@ -575,8 +688,14 @@
     }
 
     const speedResponse = 1 - Math.exp(-dt / SPEED_RESPONSE_TIME);
-    for (const node of rheostatNodes) {
-      const targetSpeed = MAX_BALLAST_SPEED * RESISTANCE_MIN / node.resistanceOhms;
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const node = rheostatNodes[i];
+      const pod = ballastPods[i];
+      const distortionPulse = 0.5 + 0.5 * Math.sin(sceneTime * 17 + i * 1.7);
+      const speedModifier =
+        1 - pod.depthGradientExposure * (0.25 + distortionPulse * 0.16);
+      const targetSpeed =
+        MAX_BALLAST_SPEED * RESISTANCE_MIN / node.resistanceOhms * speedModifier;
       node.ballastSpeed += (targetSpeed - node.ballastSpeed) * speedResponse;
     }
     syncBallastSpeed();
@@ -773,11 +892,30 @@
     context.restore();
   }
 
+  function drawDepthGradientField() {
+    if (depthHazard.state !== "crushing") return;
+
+    const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 9);
+    context.save();
+    context.translate(JUNCTION_X, JUNCTION_Y);
+    context.scale(1, DEPTH_GRADIENT_RADIUS_Y / DEPTH_GRADIENT_RADIUS_X);
+    const field = context.createRadialGradient(0, 0, 18, 0, 0, DEPTH_GRADIENT_RADIUS_X);
+    field.addColorStop(0, `rgba(255, 91, 67, ${0.13 + pulse * 0.06})`);
+    field.addColorStop(0.62, `rgba(247, 126, 74, ${0.09 + pulse * 0.04})`);
+    field.addColorStop(1, "rgba(247, 126, 74, 0)");
+    context.fillStyle = field;
+    context.beginPath();
+    context.arc(0, 0, DEPTH_GRADIENT_RADIUS_X, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
   function drawDepthHazard() {
     if (depthHazard.state === "telegraph") {
       drawSonarWarning();
     } else {
       drawClampWalls();
+      drawDepthGradientField();
     }
   }
 
@@ -1051,6 +1189,26 @@
     context.restore();
   }
 
+  function drawCrushSparks() {
+    if (crushSparks.length === 0) return;
+
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    for (const spark of crushSparks) {
+      const opacity = spark.lifetime / spark.maxLifetime;
+      context.strokeStyle = `hsla(${spark.hue}, 100%, 69%, ${opacity})`;
+      context.lineWidth = Math.max(0.7, spark.radius * opacity);
+      context.beginPath();
+      context.moveTo(spark.x, spark.y);
+      context.lineTo(
+        spark.x - spark.velocityX * 0.035,
+        spark.y - spark.velocityY * 0.035
+      );
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function render() {
     context.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
     context.clearRect(0, 0, viewport.width, viewport.height);
@@ -1059,11 +1217,19 @@
 
     context.translate(viewport.offsetX, viewport.offsetY);
     context.scale(viewport.scale, viewport.scale);
+    if (screenShake.remaining > 0) {
+      const shake = screenShake.intensity * screenShake.remaining / screenShake.duration;
+      context.translate(
+        Math.sin(sceneTime * 72) * shake,
+        Math.cos(sceneTime * 61) * shake * 0.72
+      );
+    }
     drawBackground();
     drawConveyors();
     drawDepthHazard();
     drawParticles();
     drawBallastPods();
+    drawCrushSparks();
     drawIntersectionImpact();
   }
 
