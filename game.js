@@ -17,6 +17,15 @@
   const POD_YIELD_DISTANCE = 60;
   const POD_YIELD_TIME = 1;
   const INTERSECTION_FLASH_TIME = 0.7;
+  const JUNCTION_X = 640;
+  const JUNCTION_Y = 490;
+  const JUNCTION_GATE_TOLERANCE = 18;
+  const PASS_PAIR_WINDOW = 4.5;
+  const NEAR_MISS_DISTANCE = 105;
+  const COMBO_CHAIN_WINDOW = 30;
+  const STARTING_OXYGEN_SECONDS = 60;
+  const MIN_OXYGEN_BONUS = 2;
+  const MAX_OXYGEN_BONUS = 4.5;
 
   const canvas = document.getElementById("scene-canvas");
   const context = canvas.getContext("2d", { alpha: false });
@@ -29,6 +38,10 @@
   const heatFill = document.getElementById("heat-fill");
   const ballastSpeedValue = document.getElementById("ballast-speed-value");
   const intersectionValue = document.getElementById("intersection-value");
+  const oxygenValue = document.getElementById("oxygen-value");
+  const comboValue = document.getElementById("combo-value");
+  const oxygenBonusValue = document.getElementById("oxygen-bonus-value");
+  const comboMessage = document.getElementById("combo-message");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
@@ -48,10 +61,10 @@
       scale: 1,
       phase: 0,
       route: [
-        { x: -90, y: 490 },
-        { x: 1370, y: 490 },
-        { x: 1370, y: 660 },
-        { x: -90, y: 660 }
+        { x: 420, y: 490 },
+        { x: 800, y: 490 },
+        { x: 800, y: 600 },
+        { x: 420, y: 600 }
       ],
       waypointIndex: 1,
       angle: 0,
@@ -66,9 +79,9 @@
       phase: 2.1,
       route: [
         { x: 640, y: 780 },
-        { x: 640, y: -60 },
-        { x: 820, y: -60 },
-        { x: 820, y: 780 }
+        { x: 640, y: 300 },
+        { x: 740, y: 300 },
+        { x: 740, y: 780 }
       ],
       waypointIndex: 1,
       angle: -Math.PI / 2,
@@ -77,13 +90,19 @@
       previousY: 710
     }
   ];
-  const intersectionImpact = { x: 640, y: 490, life: 0 };
+  const intersectionImpact = { x: JUNCTION_X, y: JUNCTION_Y, life: 0, kind: "near" };
+  const lastJunctionPasses = [null, null];
   const viewport = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
   let accumulator = 0;
   let previousTime = 0;
   let sceneTime = 0;
   let displayedHeat = -1;
   let displayedBallastSpeed = -1;
+  let displayedOxygenTenths = -1;
+  let oxygenSeconds = STARTING_OXYGEN_SECONDS;
+  let comboStreak = 0;
+  let comboWindowRemaining = 0;
+  let nearMissPendingUntil = -1;
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -114,9 +133,41 @@
     ballastSpeedValue.value = `${speedPercent}%`;
   }
 
-  function setIntersectionContact(active) {
-    intersectionValue.value = active ? "CONTACT" : "CLEAR";
-    intersectionValue.classList.toggle("is-contact", active);
+  function syncOxygen() {
+    const tenths = Math.ceil(oxygenSeconds * 10);
+    if (tenths === displayedOxygenTenths) return;
+
+    displayedOxygenTenths = tenths;
+    const totalSeconds = tenths / 10;
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = (totalSeconds % 60).toFixed(1).padStart(4, "0");
+    oxygenValue.value = `${String(minutes).padStart(2, "0")}:${seconds}`;
+    oxygenValue.classList.toggle("is-critical", oxygenSeconds <= 10);
+  }
+
+  function setJunctionState(label, kind) {
+    intersectionValue.value = label;
+    intersectionValue.classList.toggle("is-contact", kind === "near");
+    intersectionValue.classList.toggle("is-clean", kind === "clean");
+  }
+
+  function awardJunctionPass(kind) {
+    comboStreak = Math.min(comboStreak + 1, 8);
+    comboWindowRemaining = COMBO_CHAIN_WINDOW;
+
+    const extension =
+      MIN_OXYGEN_BONUS +
+      ((comboStreak - 1) / 7) * (MAX_OXYGEN_BONUS - MIN_OXYGEN_BONUS);
+    oxygenSeconds += extension;
+    comboValue.value = `x${comboStreak}`;
+    oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
+    comboMessage.textContent = `${kind} · x${comboStreak} · +${extension.toFixed(1)}s oxygen`;
+    intersectionImpact.x = JUNCTION_X;
+    intersectionImpact.y = JUNCTION_Y;
+    intersectionImpact.life = INTERSECTION_FLASH_TIME;
+    intersectionImpact.kind = kind === "NEAR MISS" ? "near" : "clean";
+    setJunctionState(kind, intersectionImpact.kind);
+    syncOxygen();
   }
 
   function setResistance(value) {
@@ -175,6 +226,7 @@
   syncControls();
   syncHeat();
   syncBallastSpeed();
+  syncOxygen();
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -278,8 +330,68 @@
     return time >= 0 && time <= 1 ? time : null;
   }
 
+  function junctionCrossingFraction(pod, podIndex) {
+    if (podIndex === 0) {
+      const movementX = pod.x - pod.previousX;
+      if (movementX <= 0 || pod.previousX >= JUNCTION_X || pod.x < JUNCTION_X) {
+        return null;
+      }
+
+      const fraction = (JUNCTION_X - pod.previousX) / movementX;
+      const crossingY = pod.previousY + (pod.y - pod.previousY) * fraction;
+      return Math.abs(crossingY - JUNCTION_Y) <= JUNCTION_GATE_TOLERANCE
+        ? fraction
+        : null;
+    }
+
+    const movementY = pod.y - pod.previousY;
+    if (movementY >= 0 || pod.previousY <= JUNCTION_Y || pod.y > JUNCTION_Y) {
+      return null;
+    }
+
+    const fraction = (JUNCTION_Y - pod.previousY) / movementY;
+    const crossingX = pod.previousX + (pod.x - pod.previousX) * fraction;
+    return Math.abs(crossingX - JUNCTION_X) <= JUNCTION_GATE_TOLERANCE
+      ? fraction
+      : null;
+  }
+
+  function registerJunctionPass(podIndex, time, speed) {
+    const otherIndex = 1 - podIndex;
+    const otherPass = lastJunctionPasses[otherIndex];
+    const currentPass = { time, speed };
+
+    if (otherPass && Math.abs(time - otherPass.time) <= PASS_PAIR_WINDOW) {
+      const gap = Math.abs(time - otherPass.time);
+      const averageSpeed = (speed + otherPass.speed) / 2;
+      const closestApproach = averageSpeed * gap / Math.SQRT2;
+      const isNearMiss =
+        Math.max(time, otherPass.time) <= nearMissPendingUntil ||
+        closestApproach <= NEAR_MISS_DISTANCE;
+
+      awardJunctionPass(isNearMiss ? "NEAR MISS" : "CLEAN PASS");
+      lastJunctionPasses[0] = null;
+      lastJunctionPasses[1] = null;
+      nearMissPendingUntil = -1;
+      return;
+    }
+
+    if (otherPass) lastJunctionPasses[otherIndex] = null;
+    lastJunctionPasses[podIndex] = currentPass;
+  }
+
   function update(dt) {
     sceneTime += dt;
+    oxygenSeconds = Math.max(0, oxygenSeconds - dt);
+    syncOxygen();
+    if (comboWindowRemaining > 0) {
+      comboWindowRemaining = Math.max(0, comboWindowRemaining - dt);
+      if (comboWindowRemaining === 0) {
+        comboStreak = 0;
+        comboValue.value = "x1";
+      }
+    }
+
     const targetSpeed =
       MAX_BALLAST_SPEED * RESISTANCE_MIN / rheostatNode.resistanceOhms;
     const speedResponse = 1 - Math.exp(-dt / SPEED_RESPONSE_TIME);
@@ -309,7 +421,7 @@
 
     if (intersectionImpact.life > 0) {
       intersectionImpact.life = Math.max(0, intersectionImpact.life - dt);
-      if (intersectionImpact.life === 0) setIntersectionContact(false);
+      if (intersectionImpact.life === 0) setJunctionState("CLEAR", "");
     }
 
     const [horizontalPod, verticalPod] = ballastPods;
@@ -346,8 +458,27 @@
         intersectionImpact.x = (hitX + horizontalHitX) / 2;
         intersectionImpact.y = (hitY + horizontalHitY) / 2;
         intersectionImpact.life = INTERSECTION_FLASH_TIME;
-        setIntersectionContact(true);
+        intersectionImpact.kind = "near";
+        nearMissPendingUntil = sceneTime + PASS_PAIR_WINDOW;
+        setJunctionState("NEAR MISS", "near");
       }
+    }
+
+    const horizontalCrossing = junctionCrossingFraction(horizontalPod, 0);
+    if (horizontalCrossing !== null) {
+      registerJunctionPass(
+        0,
+        sceneTime - dt + horizontalCrossing * dt,
+        rheostatNode.ballastSpeed
+      );
+    }
+    const verticalCrossing = junctionCrossingFraction(verticalPod, 1);
+    if (verticalCrossing !== null) {
+      registerJunctionPass(
+        1,
+        sceneTime - dt + verticalCrossing * dt,
+        rheostatNode.ballastSpeed
+      );
     }
   }
 
