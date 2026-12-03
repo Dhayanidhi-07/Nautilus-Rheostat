@@ -4,21 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#020a17">
-    <title>Abyssal Trench</title>
+    <title>Abyssal Trench: Level 2 - Hadal Crush Zone</title>
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
   </head>
   <body>
-    <main class="scene" aria-label="A bioluminescent abyssal trench">
-      <canvas id="scene-canvas" aria-label="Animated underwater scene">
+    <main class="scene" aria-label="Level 2: Hadal Crush Zone">
+      <canvas id="scene-canvas" aria-label="Animated Hadal Crush Zone conveyor scene">
         Your browser does not support HTML canvas.
       </canvas>
       <section class="rheostat-panel" aria-labelledby="rheostat-title">
-        <p class="panel-kicker">Introductory run / 01</p>
-        <h1 id="rheostat-title">Two-node Junction</h1>
-        <p class="panel-subtitle">Stagger both ballast pods through one shared crossing.</p>
+        <p class="panel-kicker">Level 02 / Hadal Crush Zone</p>
+        <h1 id="rheostat-title">Hadal Crush Zone</h1>
+        <p class="panel-subtitle">Surge both pods through the dual crossing before the sweeping pressure front peaks.</p>
 
-        <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Depth gradient hazard">
+        <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Sweeping Hadal depth gradient">
           <div class="hazard-heading">
             <div class="hazard-state-group">
               <span class="hazard-kicker">Depth gradient</span>
@@ -34,7 +34,7 @@
           </div>
           <div class="hazard-warning" aria-live="polite">
             <span class="sonar-indicator" aria-hidden="true"></span>
-            <span id="hazard-warning-text">SONAR WARNING · PRESSURE RISING</span>
+            <span id="hazard-warning-text">HADAL SWEEP INCOMING · SURGE NOW</span>
           </div>
         </section>
 
@@ -132,10 +132,10 @@
 
         <div class="quota-readout">
           <div class="control-heading">
-            <span>Clean-pass quota</span>
-            <output id="clean-pass-value">0 / 12</output>
+            <span>Clean passes</span>
+            <output id="clean-pass-value">0 / 16</output>
           </div>
-          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Clean pass quota" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0">
+          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Hadal zone clean pass quota" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0">
             <span id="clean-pass-fill"></span>
           </div>
         </div>

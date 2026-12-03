@@ -26,9 +26,11 @@
   const STARTING_OXYGEN_SECONDS = 60;
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
-  const CLEAN_PASS_QUOTA = 12;
+  const CLEAN_PASS_QUOTA = 16;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
+  const DEPTH_GRADIENT_SWEEP_START_X = JUNCTION_X - 260;
+  const DEPTH_GRADIENT_SWEEP_END_X = JUNCTION_X + 260;
   const DEPTH_HAZARD_DURATIONS = {
     telegraph: 5,
     crushing: 2.4,
@@ -252,8 +254,8 @@
       depthHazardPanel.classList.toggle("is-receding", depthHazard.state === "receding");
 
       const warning = {
-        telegraph: "SONAR WARNING · PRESSURE RISING",
-        crushing: "CORRIDOR CLAMPING · HOLD CLEAR",
+        telegraph: "HADAL SWEEP INCOMING · SURGE NOW",
+        crushing: "SWEEP ACTIVE · PRESSURE PEAKING",
         receding: "PRESSURE RECEDING · PASSAGE OPEN"
       };
       hazardWarningText.textContent = warning[depthHazard.state];
@@ -281,8 +283,16 @@
     syncDepthHazard();
   }
 
+  function getDepthGradientCenterX() {
+    const progress = clamp(depthHazard.elapsed / depthHazard.duration, 0, 1);
+    return (
+      DEPTH_GRADIENT_SWEEP_START_X +
+      (DEPTH_GRADIENT_SWEEP_END_X - DEPTH_GRADIENT_SWEEP_START_X) * progress
+    );
+  }
+
   function getDepthGradientExposure(x, y) {
-    const offsetX = (x - JUNCTION_X) / DEPTH_GRADIENT_RADIUS_X;
+    const offsetX = (x - getDepthGradientCenterX()) / DEPTH_GRADIENT_RADIUS_X;
     const offsetY = (y - JUNCTION_Y) / DEPTH_GRADIENT_RADIUS_Y;
     const distance = Math.hypot(offsetX, offsetY);
     if (distance >= 1) return 0;
@@ -422,7 +432,7 @@
     comboValue.value = `x${comboStreak}`;
     oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
     const quotaMessage =
-      cleanPassCount === CLEAN_PASS_QUOTA ? " · QUOTA COMPLETE" : "";
+      cleanPassCount === CLEAN_PASS_QUOTA ? " · HADAL ZONE CLEARED" : "";
     comboMessage.textContent =
       `${kind} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${quotaMessage}`;
     intersectionImpact.x = JUNCTION_X;
@@ -895,9 +905,10 @@
   function drawDepthGradientField() {
     if (depthHazard.state !== "crushing") return;
 
+    const centerX = getDepthGradientCenterX();
     const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 9);
     context.save();
-    context.translate(JUNCTION_X, JUNCTION_Y);
+    context.translate(centerX, JUNCTION_Y);
     context.scale(1, DEPTH_GRADIENT_RADIUS_Y / DEPTH_GRADIENT_RADIUS_X);
     const field = context.createRadialGradient(0, 0, 18, 0, 0, DEPTH_GRADIENT_RADIUS_X);
     field.addColorStop(0, `rgba(255, 91, 67, ${0.13 + pulse * 0.06})`);
@@ -907,6 +918,17 @@
     context.beginPath();
     context.arc(0, 0, DEPTH_GRADIENT_RADIUS_X, 0, Math.PI * 2);
     context.fill();
+
+    const leadingEdgeX = DEPTH_GRADIENT_RADIUS_X * 0.68;
+    context.strokeStyle = `rgba(255, 195, 126, ${0.62 + pulse * 0.22})`;
+    context.lineWidth = 2.5;
+    context.beginPath();
+    context.moveTo(leadingEdgeX, -92);
+    context.lineTo(leadingEdgeX, 92);
+    context.moveTo(leadingEdgeX + 9, -11);
+    context.lineTo(leadingEdgeX + 22, 0);
+    context.lineTo(leadingEdgeX + 9, 11);
+    context.stroke();
     context.restore();
   }
 
