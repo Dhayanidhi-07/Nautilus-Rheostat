@@ -27,6 +27,11 @@
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
   const CLEAN_PASS_QUOTA = 12;
+  const DEPTH_HAZARD_DURATIONS = {
+    telegraph: 5,
+    crushing: 2.4,
+    receding: 3.6
+  };
 
   const canvas = document.getElementById("scene-canvas");
   const context = canvas.getContext("2d", { alpha: false });
@@ -73,6 +78,12 @@
   const cleanPassMeter = document.getElementById("clean-pass-meter");
   const cleanPassFill = document.getElementById("clean-pass-fill");
   const quotaReadout = document.querySelector(".quota-readout");
+  const depthHazardPanel = document.getElementById("depth-hazard");
+  const depthHazardStateValue = document.getElementById("depth-hazard-state");
+  const pressureValue = document.getElementById("pressure-value");
+  const pressureMeter = document.getElementById("pressure-meter");
+  const pressureFill = document.getElementById("pressure-fill");
+  const hazardWarningText = document.getElementById("hazard-warning-text");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
@@ -135,6 +146,12 @@
     }
   ];
   const intersectionImpact = { x: JUNCTION_X, y: JUNCTION_Y, life: 0, kind: "near" };
+  const depthHazard = {
+    state: "telegraph",
+    elapsed: 0,
+    duration: DEPTH_HAZARD_DURATIONS.telegraph,
+    pressure: 0
+  };
   const lastJunctionPasses = [null, null];
   const viewport = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
   let accumulator = 0;
@@ -149,6 +166,8 @@
   let nearMissPendingUntil = -1;
   let activeNodeIndex = 0;
   let cleanPassCount = 0;
+  let displayedHazardState = "";
+  let displayedPressure = -1;
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -206,6 +225,60 @@
     cleanPassMeter.setAttribute("aria-valuenow", String(cleanPassCount));
     cleanPassFill.style.transform = `scaleX(${cleanPassCount / CLEAN_PASS_QUOTA})`;
     quotaReadout.classList.toggle("is-complete", cleanPassCount === CLEAN_PASS_QUOTA);
+  }
+
+  function syncDepthHazard() {
+    if (depthHazard.state !== displayedHazardState) {
+      displayedHazardState = depthHazard.state;
+      depthHazardStateValue.value = depthHazard.state.toUpperCase();
+      depthHazardPanel.classList.toggle("is-telegraph", depthHazard.state === "telegraph");
+      depthHazardPanel.classList.toggle("is-crushing", depthHazard.state === "crushing");
+      depthHazardPanel.classList.toggle("is-receding", depthHazard.state === "receding");
+
+      const warning = {
+        telegraph: "SONAR WARNING · PRESSURE RISING",
+        crushing: "CORRIDOR CLAMPING · HOLD CLEAR",
+        receding: "PRESSURE RECEDING · PASSAGE OPEN"
+      };
+      hazardWarningText.textContent = warning[depthHazard.state];
+    }
+
+    const pressurePercent = Math.round(depthHazard.pressure * 100);
+    if (pressurePercent !== displayedPressure) {
+      displayedPressure = pressurePercent;
+      pressureValue.value = `${String(pressurePercent).padStart(2, "0")}%`;
+      pressureMeter.setAttribute("aria-valuenow", String(pressurePercent));
+      pressureFill.style.transform = `scaleX(${depthHazard.pressure})`;
+    }
+  }
+
+  function setDepthHazardState(state) {
+    depthHazard.state = state;
+    depthHazard.elapsed = 0;
+    depthHazard.duration = DEPTH_HAZARD_DURATIONS[state];
+    syncDepthHazard();
+  }
+
+  function updateDepthHazard(dt) {
+    depthHazard.elapsed += dt;
+    if (depthHazard.elapsed >= depthHazard.duration) {
+      const nextState = {
+        telegraph: "crushing",
+        crushing: "receding",
+        receding: "telegraph"
+      }[depthHazard.state];
+      setDepthHazardState(nextState);
+    }
+
+    const progress = depthHazard.elapsed / depthHazard.duration;
+    if (depthHazard.state === "telegraph") {
+      depthHazard.pressure = 0.72 * progress;
+    } else if (depthHazard.state === "crushing") {
+      depthHazard.pressure = 0.72 + 0.28 * progress;
+    } else {
+      depthHazard.pressure = 1 - progress;
+    }
+    syncDepthHazard();
   }
 
   function syncOxygen() {
@@ -334,6 +407,7 @@
   syncCleanPassQuota();
   syncHullIntegrity(0);
   syncHullIntegrity(1);
+  syncDepthHazard();
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -489,6 +563,7 @@
 
   function update(dt) {
     sceneTime += dt;
+    updateDepthHazard(dt);
     oxygenSeconds = Math.max(0, oxygenSeconds - dt);
     syncOxygen();
     if (comboWindowRemaining > 0) {
@@ -592,6 +667,117 @@
         sceneTime - dt + verticalCrossing * dt,
         rheostatNodes[verticalPod.nodeIndex].ballastSpeed
       );
+    }
+  }
+
+  function drawSonarWarning() {
+    const centerX = JUNCTION_X;
+    const centerY = 138;
+    const cycle = depthHazard.elapsed / 1.45;
+
+    context.save();
+    context.globalCompositeOperation = "lighter";
+    for (let ring = 0; ring < 3; ring += 1) {
+      const phase = (cycle + ring / 3) % 1;
+      const radius = 16 + phase * 188;
+      context.strokeStyle = `rgba(87, 226, 225, ${(1 - phase) * 0.34})`;
+      context.lineWidth = 1.4;
+      context.beginPath();
+      context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      context.stroke();
+    }
+
+    const sweepAngle = (depthHazard.elapsed * 2.8) % (Math.PI * 2);
+    const sweep = context.createLinearGradient(
+      centerX,
+      centerY,
+      centerX + Math.cos(sweepAngle) * 168,
+      centerY + Math.sin(sweepAngle) * 168
+    );
+    sweep.addColorStop(0, "rgba(102, 241, 227, 0.36)");
+    sweep.addColorStop(1, "rgba(102, 241, 227, 0)");
+    context.strokeStyle = sweep;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(centerX, centerY);
+    context.lineTo(
+      centerX + Math.cos(sweepAngle) * 168,
+      centerY + Math.sin(sweepAngle) * 168
+    );
+    context.stroke();
+
+    context.fillStyle = "rgba(127, 247, 234, 0.82)";
+    context.beginPath();
+    context.arc(centerX, centerY, 3.5, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function drawClampWalls() {
+    const pressure = clamp(depthHazard.pressure, 0, 1);
+    const wallWidth = 310 * pressure;
+    if (wallWidth < 1) return;
+
+    const isCrushing = depthHazard.state === "crushing";
+    const edgeColor = isCrushing
+      ? `rgba(255, 142, 106, ${0.42 + pressure * 0.38})`
+      : `rgba(102, 219, 205, ${0.2 + pressure * 0.38})`;
+    const leftGradient = context.createLinearGradient(0, 0, wallWidth, 0);
+    leftGradient.addColorStop(0, `rgba(2, 8, 17, ${0.94 * pressure})`);
+    leftGradient.addColorStop(0.7, `rgba(9, 25, 37, ${0.88 * pressure})`);
+    leftGradient.addColorStop(1, `rgba(61, 93, 91, ${0.66 * pressure})`);
+    const rightGradient = context.createLinearGradient(
+      LOGICAL_WIDTH - wallWidth,
+      0,
+      LOGICAL_WIDTH,
+      0
+    );
+    rightGradient.addColorStop(0, `rgba(61, 93, 91, ${0.66 * pressure})`);
+    rightGradient.addColorStop(0.3, `rgba(9, 25, 37, ${0.88 * pressure})`);
+    rightGradient.addColorStop(1, `rgba(2, 8, 17, ${0.94 * pressure})`);
+
+    context.save();
+    context.fillStyle = leftGradient;
+    context.fillRect(0, 0, wallWidth, LOGICAL_HEIGHT);
+    context.fillStyle = rightGradient;
+    context.fillRect(LOGICAL_WIDTH - wallWidth, 0, wallWidth, LOGICAL_HEIGHT);
+
+    context.lineWidth = 3;
+    context.strokeStyle = edgeColor;
+    context.beginPath();
+    context.moveTo(wallWidth, 0);
+    context.lineTo(wallWidth, LOGICAL_HEIGHT);
+    context.moveTo(LOGICAL_WIDTH - wallWidth, 0);
+    context.lineTo(LOGICAL_WIDTH - wallWidth, LOGICAL_HEIGHT);
+    context.stroke();
+
+    context.lineWidth = 1;
+    context.strokeStyle = `rgba(217, 180, 118, ${0.12 + pressure * 0.2})`;
+    for (let y = 44; y < LOGICAL_HEIGHT; y += 72) {
+      context.beginPath();
+      context.moveTo(14, y);
+      context.lineTo(Math.max(14, wallWidth - 18), y);
+      context.moveTo(
+        Math.min(LOGICAL_WIDTH - 14, LOGICAL_WIDTH - wallWidth + 18),
+        y
+      );
+      context.lineTo(LOGICAL_WIDTH - 14, y);
+      context.stroke();
+
+      context.fillStyle = `rgba(219, 184, 126, ${0.13 + pressure * 0.2})`;
+      context.beginPath();
+      context.arc(Math.max(12, wallWidth - 10), y + 9, 2.2, 0, Math.PI * 2);
+      context.arc(Math.min(LOGICAL_WIDTH - 12, LOGICAL_WIDTH - wallWidth + 10), y + 9, 2.2, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawDepthHazard() {
+    if (depthHazard.state === "telegraph") {
+      drawSonarWarning();
+    } else {
+      drawClampWalls();
     }
   }
 
@@ -875,6 +1061,7 @@
     context.scale(viewport.scale, viewport.scale);
     drawBackground();
     drawConveyors();
+    drawDepthHazard();
     drawParticles();
     drawBallastPods();
     drawIntersectionImpact();

@@ -18,6 +18,26 @@
         <h1 id="rheostat-title">Two-node Junction</h1>
         <p class="panel-subtitle">Stagger both ballast pods through one shared crossing.</p>
 
+        <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Depth gradient hazard">
+          <div class="hazard-heading">
+            <div class="hazard-state-group">
+              <span class="hazard-kicker">Depth gradient</span>
+              <output id="depth-hazard-state" aria-live="polite">TELEGRAPH</output>
+            </div>
+            <div class="pressure-group">
+              <label for="pressure-meter">Pressure</label>
+              <output id="pressure-value">00%</output>
+            </div>
+          </div>
+          <div id="pressure-meter" class="pressure-meter" role="progressbar" aria-label="Depth pressure" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="pressure-fill"></span>
+          </div>
+          <div class="hazard-warning" aria-live="polite">
+            <span class="sonar-indicator" aria-hidden="true"></span>
+            <span id="hazard-warning-text">SONAR WARNING · PRESSURE RISING</span>
+          </div>
+        </section>
+
         <div class="node-grid">
           <article id="node-card-a" class="node-card is-active" aria-labelledby="node-title-a">
             <header class="node-card-header">
