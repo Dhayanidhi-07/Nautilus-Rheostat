@@ -4,19 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#020a17">
-    <title>Abyssal Trench: Level 3 - Hydrothermal Chimneys</title>
+    <title>Abyssal Trench: Level 4 - Basalt Trench Switchyard</title>
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
   </head>
   <body>
-    <main class="scene" aria-label="Level 3: Hydrothermal Chimneys">
-      <canvas id="scene-canvas" aria-label="Three-track serpentine conveyor loop with alternating hydrothermal vents">
+    <main class="scene" aria-label="Level 4: Basalt Trench Switchyard">
+      <canvas id="scene-canvas" aria-label="Three rheostat-controlled conveyor lines with mixed-weight pods and two staggered junctions">
         Your browser does not support HTML canvas.
       </canvas>
       <section class="rheostat-panel" aria-labelledby="rheostat-title">
-        <p class="panel-kicker">Level 03 / Hydrothermal Chimneys</p>
-        <h1 id="rheostat-title">Hydrothermal Chimneys</h1>
-        <p class="panel-subtitle">Tune three independent coils for the primary, secondary, and bypass conveyor lines.</p>
+        <p class="panel-kicker">Level 04 / Basalt Trench Switchyard</p>
+        <h1 id="rheostat-title">Basalt Trench Switchyard</h1>
+        <p class="panel-subtitle">Coordinate three rheostat lines and mixed-weight pods through two staggered junctions.</p>
 
         <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Depth pressure hazard">
           <div class="hazard-heading">
@@ -39,8 +39,8 @@
         </section>
 
         <div class="thermal-vent-readout">
-          <span>Active chimney</span>
-          <output id="thermal-vent-value" aria-live="polite">CHIMNEY 1 · UPDRAFT</output>
+          <span>Active basalt vent</span>
+          <output id="thermal-vent-value" aria-live="polite">BASALT VENT 1 · UPDRAFT</output>
         </div>
 
         <div class="node-grid">
@@ -206,16 +206,16 @@
         </div>
 
         <div class="intersection-readout">
-          <span>Serpentine pass gate</span>
-          <output id="intersection-value" aria-live="polite">CLEAR</output>
+          <span>Switchyard junctions</span>
+          <output id="intersection-value" aria-live="polite">BOTH CLEAR</output>
         </div>
 
         <div class="quota-readout">
           <div class="control-heading">
             <span>Clean passes</span>
-            <output id="clean-pass-value">0 / 20</output>
+            <output id="clean-pass-value">0 / 24</output>
           </div>
-          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Hydrothermal clean pass quota" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0">
+          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Basalt Switchyard clean pass quota" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0">
             <span id="clean-pass-fill"></span>
           </div>
         </div>
@@ -235,7 +235,7 @@
           </div>
         </div>
         <p id="combo-message" class="combo-message" aria-live="polite">
-          Keep the three-track loop moving to build clean passes
+          Clear both staggered junctions to complete the switchyard route
         </p>
 
         <p class="key-hints">

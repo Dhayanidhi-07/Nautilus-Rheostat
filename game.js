@@ -26,19 +26,19 @@
   const POD_YIELD_DISTANCE = 60;
   const POD_YIELD_TIME = 1;
   const INTERSECTION_FLASH_TIME = 0.7;
-  const JUNCTION_X = 640;
-  const JUNCTION_Y = 490;
+  const SWITCHYARD_CENTER_X = 640;
+  const SWITCHYARD_CENTER_Y = 490;
   const JUNCTION_GATE_TOLERANCE = 18;
   const PASS_PAIR_WINDOW = 4.5;
   const COMBO_CHAIN_WINDOW = 30;
   const STARTING_OXYGEN_SECONDS = 60;
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
-  const CLEAN_PASS_QUOTA = 20;
+  const CLEAN_PASS_QUOTA = 24;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
-  const DEPTH_GRADIENT_SWEEP_START_X = JUNCTION_X - 260;
-  const DEPTH_GRADIENT_SWEEP_END_X = JUNCTION_X + 260;
+  const DEPTH_GRADIENT_SWEEP_START_X = SWITCHYARD_CENTER_X - 260;
+  const DEPTH_GRADIENT_SWEEP_END_X = SWITCHYARD_CENTER_X + 260;
   const THERMAL_VENT_MAX_BOOST = 0.45;
   const THERMAL_VENT_BUOYANCY_OFFSET = 12;
   const THERMAL_VENT_SWITCH_DURATION = 3.2;
@@ -181,9 +181,8 @@
     { x: 440, y: 350 }
   ];
   const serpentinePassGates = [
-    { x: JUNCTION_X, y: 350 },
-    { x: JUNCTION_X, y: JUNCTION_Y },
-    { x: JUNCTION_X, y: 630 }
+    { id: "J1", x: 560, y: 350 },
+    { id: "J2", x: 720, y: 490 }
   ];
   const ballastPods = [
     {
@@ -244,7 +243,12 @@
       previousY: 630
     }
   ];
-  const intersectionImpact = { x: JUNCTION_X, y: JUNCTION_Y, life: 0, kind: "near" };
+  const intersectionImpact = {
+    x: SWITCHYARD_CENTER_X,
+    y: SWITCHYARD_CENTER_Y,
+    life: 0,
+    kind: "near"
+  };
   const depthHazard = {
     state: "telegraph",
     elapsed: 0,
@@ -605,7 +609,7 @@
 
   function getDepthGradientExposure(x, y) {
     const offsetX = (x - getDepthGradientCenterX()) / DEPTH_GRADIENT_RADIUS_X;
-    const offsetY = (y - JUNCTION_Y) / DEPTH_GRADIENT_RADIUS_Y;
+    const offsetY = (y - SWITCHYARD_CENTER_Y) / DEPTH_GRADIENT_RADIUS_Y;
     const distance = Math.hypot(offsetX, offsetY);
     if (distance >= 1) return 0;
     return clamp((1 - distance) / 0.32, 0, 1) * depthHazard.pressure;
@@ -630,7 +634,7 @@
       Math.floor(sceneTime / THERMAL_VENT_SWITCH_DURATION) % thermalVents.length;
     if (nextActiveVentIndex !== activeThermalVentIndex) {
       activeThermalVentIndex = nextActiveVentIndex;
-      thermalVentValue.value = `CHIMNEY ${activeThermalVentIndex + 1} · UPDRAFT`;
+      thermalVentValue.value = `BASALT VENT ${activeThermalVentIndex + 1} · UPDRAFT`;
     }
 
     for (let i = 0; i < thermalVents.length; i += 1) {
@@ -779,15 +783,16 @@
     }
     comboValue.value = `x${comboStreak}`;
     oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
+    const junctionMessage = `${gate.id} · ${kind}`;
     const quotaMessage =
-      cleanPassCount === CLEAN_PASS_QUOTA ? " · CHIMNEY LOOP COMPLETE" : "";
+      cleanPassCount === CLEAN_PASS_QUOTA ? " · SWITCHYARD COMPLETE" : "";
     comboMessage.textContent =
-      `${kind} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${quotaMessage}`;
+      `${junctionMessage} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${quotaMessage}`;
     intersectionImpact.x = gate.x;
     intersectionImpact.y = gate.y;
     intersectionImpact.life = INTERSECTION_FLASH_TIME;
     intersectionImpact.kind = kind === "NEAR MISS" ? "near" : "clean";
-    setJunctionState(kind, intersectionImpact.kind);
+    setJunctionState(junctionMessage, intersectionImpact.kind);
     syncOxygen();
   }
 
@@ -1126,7 +1131,7 @@
 
     if (intersectionImpact.life > 0) {
       intersectionImpact.life = Math.max(0, intersectionImpact.life - dt);
-      if (intersectionImpact.life === 0) setJunctionState("CLEAR", "");
+      if (intersectionImpact.life === 0) setJunctionState("BOTH CLEAR", "");
     }
 
     for (const pod of ballastPods) {
@@ -1212,7 +1217,7 @@
   }
 
   function drawSonarWarning() {
-    const centerX = JUNCTION_X;
+    const centerX = SWITCHYARD_CENTER_X;
     const centerY = 138;
     const cycle = depthHazard.elapsed / 1.45;
 
@@ -1320,7 +1325,7 @@
     const centerX = getDepthGradientCenterX();
     const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 9);
     context.save();
-    context.translate(centerX, JUNCTION_Y);
+    context.translate(centerX, SWITCHYARD_CENTER_Y);
     context.scale(1, DEPTH_GRADIENT_RADIUS_Y / DEPTH_GRADIENT_RADIUS_X);
     const field = context.createRadialGradient(0, 0, 18, 0, 0, DEPTH_GRADIENT_RADIUS_X);
     field.addColorStop(0, `rgba(255, 91, 67, ${0.13 + pulse * 0.06})`);
@@ -1451,7 +1456,7 @@
     for (const gate of serpentinePassGates) {
       context.fillStyle = "rgba(5, 20, 29, 0.84)";
       context.strokeStyle =
-        gate.y === JUNCTION_Y
+        gate.id === "J2"
           ? "rgba(197, 151, 77, 0.8)"
           : "rgba(104, 221, 216, 0.46)";
       context.lineWidth = 2;
@@ -1464,6 +1469,11 @@
       context.beginPath();
       context.arc(gate.x, gate.y, 13, 0, Math.PI * 2);
       context.stroke();
+      context.fillStyle = "rgba(213, 240, 235, 0.92)";
+      context.font = "700 8px Segoe UI, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(gate.id, gate.x, gate.y);
     }
     context.restore();
   }
