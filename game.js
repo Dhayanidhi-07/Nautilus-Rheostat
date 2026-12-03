@@ -12,7 +12,16 @@
   const CURRENT_MAX = 10;
   const CURRENT_STEP = 0.1;
   const MAX_BALLAST_SPEED = 900;
-  const SPEED_RESPONSE_TIME = 0.75;
+  const POD_CLASSES = {
+    lightScout: {
+      accelerationResponseTime: 0.22,
+      brakingResponseTime: 0.3
+    },
+    heavyOre: {
+      accelerationResponseTime: 1.1,
+      brakingResponseTime: 1.8
+    }
+  };
   const POD_COLLISION_RADIUS = 24;
   const POD_YIELD_DISTANCE = 60;
   const POD_YIELD_TIME = 1;
@@ -179,6 +188,7 @@
   const ballastPods = [
     {
       nodeIndex: 0,
+      podClass: "lightScout",
       x: 520,
       y: 350,
       scale: 0.94,
@@ -197,6 +207,7 @@
     },
     {
       nodeIndex: 1,
+      podClass: "heavyOre",
       x: 860,
       y: 490,
       scale: 0.84,
@@ -215,6 +226,7 @@
     },
     {
       nodeIndex: 2,
+      podClass: "lightScout",
       x: 520,
       y: 630,
       scale: 0.76,
@@ -488,7 +500,6 @@
         if (node.coilHeat >= 1) {
           node.coilHeat = 1;
           node.thermalLockoutRemaining = THERMAL_LOCKOUT_SECONDS;
-          node.ballastSpeed = 0;
         }
       } else {
         const coolingRate =
@@ -1070,10 +1081,10 @@
       }
     }
 
-    const speedResponse = 1 - Math.exp(-dt / SPEED_RESPONSE_TIME);
     for (let i = 0; i < rheostatNodes.length; i += 1) {
       const node = rheostatNodes[i];
       const pod = ballastPods[i];
+      const podClass = POD_CLASSES[pod.podClass];
       const distortionPulse = 0.5 + 0.5 * Math.sin(sceneTime * 17 + i * 1.7);
       const speedModifier =
         1 - pod.depthGradientExposure * (0.25 + distortionPulse * 0.16);
@@ -1092,6 +1103,10 @@
           node.resistanceOhms *
           speedModifier *
           ventBoost;
+      const responseTime = targetSpeed > node.ballastSpeed
+        ? podClass.accelerationResponseTime
+        : podClass.brakingResponseTime;
+      const speedResponse = 1 - Math.exp(-dt / responseTime);
       node.ballastSpeed += (targetSpeed - node.ballastSpeed) * speedResponse;
     }
     syncBallastSpeed();
@@ -1519,6 +1534,7 @@
   function drawBallastPods() {
     context.save();
     for (const pod of ballastPods) {
+      const isHeavyOre = pod.podClass === "heavyOre";
       const speedRatio =
         rheostatNodes[pod.nodeIndex].ballastSpeed / MAX_BALLAST_SPEED;
       const bob = Math.sin(pod.phase) * 2;
@@ -1558,7 +1574,7 @@
       context.globalCompositeOperation = "source-over";
       context.lineWidth = 1;
       context.fillStyle = "#071925";
-      context.strokeStyle = "#d3a75d";
+      context.strokeStyle = isHeavyOre ? "#d3a75d" : "#82e6df";
       context.beginPath();
       context.moveTo(-43, -9);
       context.lineTo(-33, -17);
@@ -1569,13 +1585,30 @@
       context.lineTo(-43, 9);
       context.closePath();
       const hull = context.createLinearGradient(0, -17, 0, 17);
-      hull.addColorStop(0, "#f1d28d");
-      hull.addColorStop(0.24, "#a87535");
-      hull.addColorStop(0.58, "#69441f");
-      hull.addColorStop(1, "#30271e");
+      if (isHeavyOre) {
+        hull.addColorStop(0, "#f1d28d");
+        hull.addColorStop(0.24, "#a87535");
+        hull.addColorStop(0.58, "#69441f");
+        hull.addColorStop(1, "#30271e");
+      } else {
+        hull.addColorStop(0, "#b4f4e9");
+        hull.addColorStop(0.24, "#5ca79b");
+        hull.addColorStop(0.58, "#35675f");
+        hull.addColorStop(1, "#1c3938");
+      }
       context.fillStyle = hull;
       context.fill();
       context.stroke();
+
+      if (isHeavyOre) {
+        context.fillStyle = "#654522";
+        context.strokeStyle = "#d3a75d";
+        context.beginPath();
+        context.arc(-24, -14, 5, 0, Math.PI * 2);
+        context.arc(-12, -14, 4, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+      }
 
       context.fillStyle = "rgba(31, 92, 111, 0.82)";
       context.strokeStyle = "#f3d48f";

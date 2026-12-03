@@ -392,6 +392,22 @@ body {
   text-transform: uppercase;
 }
 
+.pod-class {
+  margin: -7px 0 10px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.pod-class.is-scout {
+  color: #82e6df;
+}
+
+.pod-class.is-heavy {
+  color: #f0c77e;
+}
+
 .control-group {
   margin-top: 18px;
 }
