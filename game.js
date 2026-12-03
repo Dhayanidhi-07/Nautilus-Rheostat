@@ -71,6 +71,8 @@
   const LOW_RESISTANCE_HEAT_THRESHOLD = 20;
   const THERMAL_LOCKOUT_SECONDS = 2;
   const THERMAL_LOCKOUT_COOL_RATE = 0.2;
+  const POWER_BUS_SURGE_THRESHOLD = 20;
+  const POWER_BUS_PENALTY_PER_EXTRA_SURGE = 0.08;
   const RESISTANCE_PRESETS = [
     { key: "1", value: 10 },
     { key: "2", value: 55 },
@@ -149,6 +151,8 @@
   const capacitorReadout = document.getElementById("capacitor-value");
   const capacitorPanel = document.getElementById("capacitor-readout");
   const thermalVentValue = document.getElementById("thermal-vent-value");
+  const powerBusPanel = document.getElementById("power-bus-readout");
+  const powerBusValue = document.getElementById("power-bus-value");
   const resistancePresetButtons = Array.from(
     document.querySelectorAll("[data-resistance-preset]")
   );
@@ -551,6 +555,43 @@
       displayedBallastSpeed[i] = speedPercent;
       speedValues[i].value = `${speedPercent}%`;
     }
+  }
+
+  function syncPowerBus() {
+    let surgingCoilCount = 0;
+    for (const node of rheostatNodes) {
+      if (
+        node.resistanceOhms <= POWER_BUS_SURGE_THRESHOLD &&
+        node.thermalLockoutRemaining === 0
+      ) {
+        surgingCoilCount += 1;
+      }
+    }
+
+    const penalty =
+      Math.max(0, surgingCoilCount - 1) *
+      POWER_BUS_PENALTY_PER_EXTRA_SURGE;
+    let status = "IDLE · 0 SURGES";
+    if (surgingCoilCount === 1) {
+      status = "BALANCED · 1 SURGE";
+    } else if (surgingCoilCount > 1) {
+      status = `COUPLED · PEAK SPEED -${Math.round(penalty * 100)}%`;
+    }
+
+    if (powerBusValue.value !== status) {
+      powerBusValue.value = status;
+    }
+    powerBusPanel.classList.toggle("is-coupled", surgingCoilCount > 1);
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const node = rheostatNodes[i];
+      nodeCards[i].classList.toggle(
+        "is-bus-coupled",
+        surgingCoilCount > 1 &&
+          node.resistanceOhms <= POWER_BUS_SURGE_THRESHOLD &&
+          node.thermalLockoutRemaining === 0
+      );
+    }
+    return 1 - penalty;
   }
 
   function syncHullIntegrity(nodeIndex) {
@@ -1047,6 +1088,7 @@
   syncHullIntegrity(2);
   syncDepthHazard();
   syncCapacitor();
+  syncPowerBus();
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -1199,6 +1241,7 @@
       }
     }
 
+    const powerBusSpeedMultiplier = syncPowerBus();
     for (let i = 0; i < rheostatNodes.length; i += 1) {
       const node = rheostatNodes[i];
       const firstPodIndex = i * PODS_PER_CONVEYOR;
@@ -1233,7 +1276,8 @@
           RESISTANCE_MIN /
           node.resistanceOhms *
           speedModifier *
-          ventBoost;
+          ventBoost *
+          powerBusSpeedMultiplier;
       const responseTime = targetSpeed > node.ballastSpeed
         ? podClass.accelerationResponseTime
         : podClass.brakingResponseTime;
