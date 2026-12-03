@@ -60,6 +60,11 @@
       radiusY: 120
     }
   ];
+  const PRESSURE_GAUGE_POSITIONS = [
+    { x: 1040, y: 145 },
+    { x: 1160, y: 440 }
+  ];
+  const JUNCTION_PROXIMITY_RADIUS = 220;
   const THERMAL_VENT_MAX_BOOST = 0.45;
   const THERMAL_VENT_BUOYANCY_OFFSET = 12;
   const THERMAL_VENT_SWITCH_DURATION = 3.2;
@@ -1510,6 +1515,186 @@
     }
   }
 
+  function drawWaterDistortionOverlay() {
+    const pressure = clamp(depthHazard.pressure, 0, 1);
+    if (pressure < 0.02) return;
+
+    const wave = DEPTH_WAVES[depthHazard.waveIndex];
+    const center = getDepthGradientCenter();
+    const alpha = 0.018 + pressure * 0.065;
+    context.save();
+    context.translate(center.x, center.y);
+    context.beginPath();
+    context.ellipse(
+      0,
+      0,
+      wave.radiusX * 1.35,
+      wave.radiusY * 1.35,
+      0,
+      0,
+      Math.PI * 2
+    );
+    context.clip();
+    context.globalCompositeOperation = "screen";
+    context.lineWidth = 1;
+    context.strokeStyle = `rgba(122, 224, 237, ${alpha})`;
+
+    for (let band = -4; band <= 4; band += 1) {
+      const offset = band * 28;
+      const ripple = Math.sin(sceneTime * 2.2 + band * 0.8) * (4 + pressure * 8);
+      context.beginPath();
+      if (wave.axis === "horizontal") {
+        context.moveTo(-wave.radiusX * 1.4, offset);
+        context.bezierCurveTo(
+          -wave.radiusX * 0.55,
+          offset + ripple,
+          wave.radiusX * 0.45,
+          offset - ripple,
+          wave.radiusX * 1.4,
+          offset
+        );
+      } else {
+        context.moveTo(offset, -wave.radiusY * 1.4);
+        context.bezierCurveTo(
+          offset + ripple,
+          -wave.radiusY * 0.45,
+          offset - ripple,
+          wave.radiusY * 0.55,
+          offset,
+          wave.radiusY * 1.4
+        );
+      }
+      context.stroke();
+    }
+
+    for (let ring = 0; ring < 3; ring += 1) {
+      const phase = (sceneTime * 0.42 + ring / 3) % 1;
+      context.strokeStyle = `rgba(158, 238, 241, ${(1 - phase) * alpha * 1.5})`;
+      context.beginPath();
+      context.ellipse(
+        0,
+        0,
+        wave.radiusX * (0.55 + phase * 0.8),
+        wave.radiusY * (0.55 + phase * 0.8),
+        0,
+        0,
+        Math.PI * 2
+      );
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawJunctionProximityRings() {
+    for (const gate of serpentinePassGates) {
+      let nearestDistance = Infinity;
+      for (const pod of ballastPods) {
+        nearestDistance = Math.min(
+          nearestDistance,
+          Math.hypot(pod.x - gate.x, pod.y - gate.y)
+        );
+      }
+      const proximity = clamp(
+        1 - nearestDistance / JUNCTION_PROXIMITY_RADIUS,
+        0,
+        1
+      );
+      if (proximity === 0) continue;
+
+      const color = proximity > 0.72 ? "255, 205, 126" : "105, 235, 220";
+      context.save();
+      context.globalCompositeOperation = "lighter";
+      for (let ring = 0; ring < 3; ring += 1) {
+        const phase = (sceneTime * 0.9 + ring / 3) % 1;
+        const radius = 18 + phase * (18 + proximity * 30);
+        const opacity = (1 - phase) * (0.08 + proximity * 0.34);
+        context.strokeStyle = `rgba(${color}, ${opacity})`;
+        context.lineWidth = 1 + proximity * 1.2;
+        context.beginPath();
+        context.arc(gate.x, gate.y, radius, 0, Math.PI * 2);
+        context.stroke();
+      }
+      context.restore();
+    }
+  }
+
+  function drawPressureNeedleGauges() {
+    for (let i = 0; i < DEPTH_WAVES.length; i += 1) {
+      const wave = DEPTH_WAVES[i];
+      const { x, y } = PRESSURE_GAUGE_POSITIONS[i];
+      const isActive = i === depthHazard.waveIndex;
+      const pressure = isActive ? depthHazard.pressure : 0;
+      const gaugeColor = isActive
+        ? depthHazard.state === "crushing"
+          ? "#ff9a79"
+          : depthHazard.state === "receding"
+            ? "#8cebc3"
+            : "#8cebe6"
+        : "#527481";
+      const startAngle = Math.PI * 0.75;
+      const endAngle = Math.PI * 2.25;
+      const needleAngle = startAngle + (endAngle - startAngle) * pressure;
+      const radius = 39;
+
+      context.save();
+      context.fillStyle = "rgba(3, 17, 29, 0.82)";
+      context.strokeStyle = isActive
+        ? `rgba(139, 221, 222, ${0.38 + pressure * 0.34})`
+        : "rgba(92, 130, 143, 0.24)";
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.arc(x, y, radius + 5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+
+      context.strokeStyle = gaugeColor;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(x, y, radius - 5, startAngle, endAngle);
+      context.stroke();
+
+      for (let tick = 0; tick <= 6; tick += 1) {
+        const angle = startAngle + ((endAngle - startAngle) * tick) / 6;
+        const innerRadius = radius - (tick % 3 === 0 ? 11 : 8);
+        context.lineWidth = tick % 3 === 0 ? 1.5 : 1;
+        context.beginPath();
+        context.moveTo(
+          x + Math.cos(angle) * innerRadius,
+          y + Math.sin(angle) * innerRadius
+        );
+        context.lineTo(
+          x + Math.cos(angle) * (radius - 3),
+          y + Math.sin(angle) * (radius - 3)
+        );
+        context.stroke();
+      }
+
+      context.strokeStyle = gaugeColor;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(
+        x + Math.cos(needleAngle) * (radius - 16),
+        y + Math.sin(needleAngle) * (radius - 16)
+      );
+      context.stroke();
+      context.fillStyle = "#d8f6f1";
+      context.beginPath();
+      context.arc(x, y, 3, 0, Math.PI * 2);
+      context.fill();
+
+      context.fillStyle = isActive ? "#d7f0f3" : "#7897a2";
+      context.font = "700 9px Segoe UI, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(wave.sector, x, y - radius - 11);
+      context.fillStyle = gaugeColor;
+      context.font = "700 10px Segoe UI, sans-serif";
+      context.fillText(`${Math.round(pressure * 100)}%`, x, y + radius + 10);
+      context.restore();
+    }
+  }
+
   function drawThermalVents() {
     for (const vent of thermalVents) {
       const pulse = vent.active
@@ -1927,11 +2112,14 @@
     drawBackground();
     drawThermalVents();
     drawConveyors();
+    drawJunctionProximityRings();
     drawDepthHazard();
+    drawWaterDistortionOverlay();
     drawParticles();
     drawBallastPods();
     drawCrushSparks();
     drawIntersectionImpact();
+    drawPressureNeedleGauges();
   }
 
   function frame(timestamp) {
