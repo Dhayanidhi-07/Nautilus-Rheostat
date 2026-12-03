@@ -34,7 +34,7 @@
   const STARTING_OXYGEN_SECONDS = 60;
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
-  const CLEAN_PASS_QUOTA = 28;
+  const CLEAN_PASS_QUOTA = 32;
   const PODS_PER_CONVEYOR = 3;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
@@ -43,7 +43,7 @@
   const DEPTH_WAVES = [
     {
       axis: "horizontal",
-      sector: "NORTH FAULT",
+      sector: "MARIANA NORTH",
       startX: 300,
       endX: 980,
       centerY: 350,
@@ -52,7 +52,7 @@
     },
     {
       axis: "vertical",
-      sector: "EAST FAULT",
+      sector: "MARIANA EAST",
       centerX: 900,
       startY: 250,
       endY: 700,
@@ -83,9 +83,9 @@
     { key: "3", value: 100 }
   ];
   const DEPTH_HAZARD_DURATIONS = {
-    telegraph: 5,
-    crushing: 2.4,
-    receding: 3.6
+    telegraph: 3.2,
+    crushing: 1.8,
+    receding: 2.4
   };
 
   const canvas = document.getElementById("scene-canvas");
@@ -265,15 +265,15 @@
     };
   }
   const ballastPods = [
-    createBallastPod(0, "lightScout", 520, 350, 1, 0.94, 0),
-    createBallastPod(0, "lightScout", 760, 490, 3, 0.86, 1.4),
-    createBallastPod(0, "lightScout", 760, 630, 5, 0.78, 2.8),
+    createBallastPod(0, "heavyOre", 520, 350, 1, 0.94, 0),
+    createBallastPod(0, "heavyOre", 760, 490, 3, 0.86, 1.4),
+    createBallastPod(0, "heavyOre", 760, 630, 5, 0.78, 2.8),
     createBallastPod(1, "heavyOre", 900, 410, 2, 0.88, 0.7),
     createBallastPod(1, "heavyOre", 550, 490, 3, 0.82, 2.1),
     createBallastPod(1, "heavyOre", 600, 630, 5, 0.76, 3.5),
-    createBallastPod(2, "lightScout", 680, 350, 1, 0.9, 1.1),
-    createBallastPod(2, "lightScout", 480, 560, 4, 0.82, 2.5),
-    createBallastPod(2, "lightScout", 860, 630, 5, 0.74, 3.9)
+    createBallastPod(2, "heavyOre", 680, 350, 1, 0.9, 1.1),
+    createBallastPod(2, "heavyOre", 480, 560, 4, 0.82, 2.5),
+    createBallastPod(2, "heavyOre", 860, 630, 5, 0.74, 3.9)
   ];
   const intersectionImpact = {
     x: SWITCHYARD_CENTER_X,
@@ -823,7 +823,7 @@
       Math.floor(sceneTime / THERMAL_VENT_SWITCH_DURATION) % thermalVents.length;
     if (nextActiveVentIndex !== activeThermalVentIndex) {
       activeThermalVentIndex = nextActiveVentIndex;
-      thermalVentValue.value = `FAULT VENT ${activeThermalVentIndex + 1} · UPDRAFT`;
+      thermalVentValue.value = `GATE VENT ${activeThermalVentIndex + 1} · UPDRAFT`;
     }
 
     for (let i = 0; i < thermalVents.length; i += 1) {
@@ -1007,7 +1007,7 @@
     oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
     const junctionMessage = `${gate.id} · ${kind}`;
     const quotaMessage =
-      cleanPassCount === CLEAN_PASS_QUOTA ? " · TECTONIC FAULT LINE COMPLETE" : "";
+      cleanPassCount === CLEAN_PASS_QUOTA ? " · MARIANA ABYSSAL GATE COMPLETE" : "";
     const capacitorMessage = capacitorChargedNow
       ? " · BALLAST PULSE CHARGED"
       : "";
@@ -1404,7 +1404,7 @@
 
     if (intersectionImpact.life > 0) {
       intersectionImpact.life = Math.max(0, intersectionImpact.life - dt);
-      if (intersectionImpact.life === 0) setJunctionState("FAULT GATES CLEAR", "");
+      if (intersectionImpact.life === 0) setJunctionState("GATE JUNCTIONS CLEAR", "");
     }
 
     for (const pod of ballastPods) {
