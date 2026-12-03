@@ -4,21 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#020a17">
-    <title>Abyssal Trench: Level 2 - Hadal Crush Zone</title>
+    <title>Abyssal Trench: Level 3 - Hydrothermal Chimneys</title>
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
   </head>
   <body>
-    <main class="scene" aria-label="Level 2: Hadal Crush Zone">
-      <canvas id="scene-canvas" aria-label="Dual intersecting conveyors with thermal vent plumes and a sweeping pressure front">
+    <main class="scene" aria-label="Level 3: Hydrothermal Chimneys">
+      <canvas id="scene-canvas" aria-label="Three-track serpentine conveyor loop with alternating hydrothermal vents">
         Your browser does not support HTML canvas.
       </canvas>
       <section class="rheostat-panel" aria-labelledby="rheostat-title">
-        <p class="panel-kicker">Level 02 / Hadal Crush Zone</p>
-        <h1 id="rheostat-title">Hadal Crush Zone</h1>
-        <p class="panel-subtitle">Surge before pressure peaks. Vent updrafts boost pods; high resistance brakes them.</p>
+        <p class="panel-kicker">Level 03 / Hydrothermal Chimneys</p>
+        <h1 id="rheostat-title">Hydrothermal Chimneys</h1>
+        <p class="panel-subtitle">Guide three pods around the serpentine loop as two chimneys alternate buoyant surges.</p>
 
-        <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Sweeping Hadal depth gradient">
+        <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Depth pressure hazard">
           <div class="hazard-heading">
             <div class="hazard-state-group">
               <span class="hazard-kicker">Depth gradient</span>
@@ -34,15 +34,20 @@
           </div>
           <div class="hazard-warning" aria-live="polite">
             <span class="sonar-indicator" aria-hidden="true"></span>
-            <span id="hazard-warning-text">HADAL SWEEP INCOMING · SURGE NOW</span>
+            <span id="hazard-warning-text">PRESSURE FRONT INCOMING · PREPARE</span>
           </div>
         </section>
+
+        <div class="thermal-vent-readout">
+          <span>Active chimney</span>
+          <output id="thermal-vent-value" aria-live="polite">CHIMNEY 1 · UPDRAFT</output>
+        </div>
 
         <div class="node-grid">
           <article id="node-card-a" class="node-card is-active" aria-labelledby="node-title-a">
             <header class="node-card-header">
               <h2 id="node-title-a">Node A</h2>
-              <span>Port lane</span>
+              <span>Upper track</span>
             </header>
             <label class="control-heading" for="resistance-control-a">
               <span>Resistance</span>
@@ -76,7 +81,7 @@
           <article id="node-card-b" class="node-card" aria-labelledby="node-title-b">
             <header class="node-card-header">
               <h2 id="node-title-b">Node B</h2>
-              <span>Starboard lane</span>
+              <span>Middle track</span>
             </header>
             <label class="control-heading" for="resistance-control-b">
               <span>Resistance</span>
@@ -106,6 +111,40 @@
               <span id="node-heat-fill-b"></span>
             </div>
           </article>
+
+          <article id="node-card-c" class="node-card" aria-labelledby="node-title-c">
+            <header class="node-card-header">
+              <h2 id="node-title-c">Node C</h2>
+              <span>Lower track</span>
+            </header>
+            <label class="control-heading" for="resistance-control-c">
+              <span>Resistance</span>
+              <output id="resistance-value-c" for="resistance-control-c">55 Ω</output>
+            </label>
+            <input
+              id="resistance-control-c"
+              class="node-slider"
+              type="range"
+              min="10"
+              max="100"
+              step="1"
+              value="55"
+            >
+            <div class="range-ends" aria-hidden="true"><span>10 Ω</span><span>100 Ω</span></div>
+            <div class="hull-row">
+              <span>Hull integrity</span>
+              <div id="hull-pips-c" class="hull-pips" role="img" aria-label="Node C hull integrity: 3 of 3">
+                <span class="is-full"></span><span class="is-full"></span><span class="is-full"></span>
+              </div>
+            </div>
+            <div class="node-metrics">
+              <span>Heat <output id="node-heat-value-c">0%</output></span>
+              <span>Speed <output id="node-speed-value-c">18%</output></span>
+            </div>
+            <div id="node-heat-meter-c" class="node-heat-meter" role="progressbar" aria-label="Node C coil heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="node-heat-fill-c"></span>
+            </div>
+          </article>
         </div>
 
         <div class="control-group">
@@ -126,16 +165,16 @@
         </div>
 
         <div class="intersection-readout">
-          <span>Conveyor junction</span>
+          <span>Serpentine pass gate</span>
           <output id="intersection-value" aria-live="polite">CLEAR</output>
         </div>
 
         <div class="quota-readout">
           <div class="control-heading">
             <span>Clean passes</span>
-            <output id="clean-pass-value">0 / 16</output>
+            <output id="clean-pass-value">0 / 20</output>
           </div>
-          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Hadal zone clean pass quota" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0">
+          <div id="clean-pass-meter" class="quota-meter" role="progressbar" aria-label="Hydrothermal clean pass quota" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0">
             <span id="clean-pass-fill"></span>
           </div>
         </div>
@@ -155,7 +194,7 @@
           </div>
         </div>
         <p id="combo-message" class="combo-message" aria-live="polite">
-          Stagger clean passes to build your combo
+          Keep the three-track loop moving to build clean passes
         </p>
 
         <p class="key-hints">

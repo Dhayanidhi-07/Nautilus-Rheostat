@@ -21,18 +21,18 @@
   const JUNCTION_Y = 490;
   const JUNCTION_GATE_TOLERANCE = 18;
   const PASS_PAIR_WINDOW = 4.5;
-  const NEAR_MISS_DISTANCE = 105;
   const COMBO_CHAIN_WINDOW = 30;
   const STARTING_OXYGEN_SECONDS = 60;
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
-  const CLEAN_PASS_QUOTA = 16;
+  const CLEAN_PASS_QUOTA = 20;
   const DEPTH_GRADIENT_RADIUS_X = 178;
   const DEPTH_GRADIENT_RADIUS_Y = 132;
   const DEPTH_GRADIENT_SWEEP_START_X = JUNCTION_X - 260;
   const DEPTH_GRADIENT_SWEEP_END_X = JUNCTION_X + 260;
   const THERMAL_VENT_MAX_BOOST = 0.45;
   const THERMAL_VENT_BUOYANCY_OFFSET = 12;
+  const THERMAL_VENT_SWITCH_DURATION = 3.2;
   const DEPTH_HAZARD_DURATIONS = {
     telegraph: 5,
     crushing: 2.4,
@@ -43,37 +43,45 @@
   const context = canvas.getContext("2d", { alpha: false });
   const resistanceControls = [
     document.getElementById("resistance-control-a"),
-    document.getElementById("resistance-control-b")
+    document.getElementById("resistance-control-b"),
+    document.getElementById("resistance-control-c")
   ];
   const currentControl = document.getElementById("current-control");
   const resistanceValues = [
     document.getElementById("resistance-value-a"),
-    document.getElementById("resistance-value-b")
+    document.getElementById("resistance-value-b"),
+    document.getElementById("resistance-value-c")
   ];
   const currentValue = document.getElementById("current-value");
   const heatValues = [
     document.getElementById("node-heat-value-a"),
-    document.getElementById("node-heat-value-b")
+    document.getElementById("node-heat-value-b"),
+    document.getElementById("node-heat-value-c")
   ];
   const heatMeters = [
     document.getElementById("node-heat-meter-a"),
-    document.getElementById("node-heat-meter-b")
+    document.getElementById("node-heat-meter-b"),
+    document.getElementById("node-heat-meter-c")
   ];
   const heatFills = [
     document.getElementById("node-heat-fill-a"),
-    document.getElementById("node-heat-fill-b")
+    document.getElementById("node-heat-fill-b"),
+    document.getElementById("node-heat-fill-c")
   ];
   const speedValues = [
     document.getElementById("node-speed-value-a"),
-    document.getElementById("node-speed-value-b")
+    document.getElementById("node-speed-value-b"),
+    document.getElementById("node-speed-value-c")
   ];
   const nodeCards = [
     document.getElementById("node-card-a"),
-    document.getElementById("node-card-b")
+    document.getElementById("node-card-b"),
+    document.getElementById("node-card-c")
   ];
   const hullPips = [
     document.getElementById("hull-pips-a"),
-    document.getElementById("hull-pips-b")
+    document.getElementById("hull-pips-b"),
+    document.getElementById("hull-pips-c")
   ];
   const intersectionValue = document.getElementById("intersection-value");
   const oxygenValue = document.getElementById("oxygen-value");
@@ -90,6 +98,7 @@
   const pressureMeter = document.getElementById("pressure-meter");
   const pressureFill = document.getElementById("pressure-fill");
   const hazardWarningText = document.getElementById("hazard-warning-text");
+  const thermalVentValue = document.getElementById("thermal-vent-value");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
@@ -111,27 +120,46 @@
       hullIntegrity: 3,
       damageFlashRemaining: 0,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
+    },
+    {
+      label: "C",
+      resistanceOhms: 55,
+      coilHeat: 0,
+      hullIntegrity: 3,
+      damageFlashRemaining: 0,
+      ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     }
   ];
   let targetCurrent = 2.5;
   const particles = [];
   const thermalVents = [
-    { x: 560, y: 600, baseY: 694, radiusX: 92, radiusY: 116, phase: 0.4 },
-    { x: 740, y: 520, baseY: 628, radiusX: 82, radiusY: 112, phase: 2.2 }
+    { x: 560, y: 350, baseY: 450, radiusX: 90, radiusY: 118, phase: 0.4, active: true },
+    { x: 800, y: 630, baseY: 714, radiusX: 88, radiusY: 112, phase: 2.2, active: false }
+  ];
+  const serpentineRoute = [
+    { x: 480, y: 350 },
+    { x: 900, y: 350 },
+    { x: 900, y: 490 },
+    { x: 480, y: 490 },
+    { x: 480, y: 630 },
+    { x: 900, y: 630 },
+    { x: 900, y: 690 },
+    { x: 440, y: 690 },
+    { x: 440, y: 350 }
+  ];
+  const serpentinePassGates = [
+    { x: JUNCTION_X, y: 350 },
+    { x: JUNCTION_X, y: JUNCTION_Y },
+    { x: JUNCTION_X, y: 630 }
   ];
   const ballastPods = [
     {
       nodeIndex: 0,
-      x: 420,
-      y: 490,
-      scale: 1,
+      x: 520,
+      y: 350,
+      scale: 0.94,
       phase: 0,
-      route: [
-        { x: 420, y: 490 },
-        { x: 800, y: 490 },
-        { x: 800, y: 600 },
-        { x: 420, y: 600 }
-      ],
+      route: serpentineRoute,
       waypointIndex: 1,
       angle: 0,
       waitTime: 0,
@@ -140,31 +168,44 @@
       buoyancyOffset: 0,
       inDepthGradient: false,
       crushDamagedThisCycle: false,
-      previousX: 420,
-      previousY: 490
+      previousX: 520,
+      previousY: 350
     },
     {
       nodeIndex: 1,
-      x: 640,
-      y: 710,
-      scale: 0.82,
+      x: 860,
+      y: 490,
+      scale: 0.84,
       phase: 2.1,
-      route: [
-        { x: 640, y: 780 },
-        { x: 640, y: 300 },
-        { x: 740, y: 300 },
-        { x: 740, y: 780 }
-      ],
-      waypointIndex: 1,
-      angle: -Math.PI / 2,
+      route: serpentineRoute,
+      waypointIndex: 3,
+      angle: Math.PI,
       waitTime: 0,
       depthGradientExposure: 0,
       thermalVentExposure: 0,
       buoyancyOffset: 0,
       inDepthGradient: false,
       crushDamagedThisCycle: false,
-      previousX: 640,
-      previousY: 710
+      previousX: 860,
+      previousY: 490
+    },
+    {
+      nodeIndex: 2,
+      x: 520,
+      y: 630,
+      scale: 0.76,
+      phase: 4.2,
+      route: serpentineRoute,
+      waypointIndex: 5,
+      angle: 0,
+      waitTime: 0,
+      depthGradientExposure: 0,
+      thermalVentExposure: 0,
+      buoyancyOffset: 0,
+      inDepthGradient: false,
+      crushDamagedThisCycle: false,
+      previousX: 520,
+      previousY: 630
     }
   ];
   const intersectionImpact = { x: JUNCTION_X, y: JUNCTION_Y, life: 0, kind: "near" };
@@ -176,7 +217,6 @@
   };
   const crushSparks = [];
   const screenShake = { remaining: 0, duration: 0, intensity: 0 };
-  const lastJunctionPasses = [null, null];
   const viewport = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
   let accumulator = 0;
   let previousTime = 0;
@@ -190,6 +230,7 @@
   let nearMissPendingUntil = -1;
   let activeNodeIndex = 0;
   let cleanPassCount = 0;
+  let activeThermalVentIndex = 0;
   let displayedHazardState = "";
   let displayedPressure = -1;
 
@@ -264,8 +305,8 @@
       depthHazardPanel.classList.toggle("is-receding", depthHazard.state === "receding");
 
       const warning = {
-        telegraph: "HADAL SWEEP INCOMING · SURGE NOW",
-        crushing: "SWEEP ACTIVE · PRESSURE PEAKING",
+        telegraph: "PRESSURE FRONT INCOMING · PREPARE",
+        crushing: "PRESSURE FRONT ACTIVE · CROSS THE GATE",
         receding: "PRESSURE RECEDING · PASSAGE OPEN"
       };
       hazardWarningText.textContent = warning[depthHazard.state];
@@ -312,6 +353,7 @@
   function getThermalVentExposure(x, y) {
     let exposure = 0;
     for (const vent of thermalVents) {
+      if (!vent.active) continue;
       const offsetX = (x - vent.x) / vent.radiusX;
       const offsetY = (y - vent.y) / vent.radiusY;
       const distance = Math.hypot(offsetX, offsetY);
@@ -323,7 +365,16 @@
   }
 
   function updateThermalVents(dt) {
-    for (const vent of thermalVents) {
+    const nextActiveVentIndex =
+      Math.floor(sceneTime / THERMAL_VENT_SWITCH_DURATION) % thermalVents.length;
+    if (nextActiveVentIndex !== activeThermalVentIndex) {
+      activeThermalVentIndex = nextActiveVentIndex;
+      thermalVentValue.value = `CHIMNEY ${activeThermalVentIndex + 1} · UPDRAFT`;
+    }
+
+    for (let i = 0; i < thermalVents.length; i += 1) {
+      const vent = thermalVents[i];
+      vent.active = i === activeThermalVentIndex;
       vent.phase += dt * 1.7;
     }
     for (const pod of ballastPods) {
@@ -452,7 +503,7 @@
     intersectionValue.classList.toggle("is-clean", kind === "clean");
   }
 
-  function awardJunctionPass(kind) {
+  function awardJunctionPass(kind, gate) {
     comboStreak = Math.min(comboStreak + 1, 8);
     comboWindowRemaining = COMBO_CHAIN_WINDOW;
 
@@ -467,11 +518,11 @@
     comboValue.value = `x${comboStreak}`;
     oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
     const quotaMessage =
-      cleanPassCount === CLEAN_PASS_QUOTA ? " · HADAL ZONE CLEARED" : "";
+      cleanPassCount === CLEAN_PASS_QUOTA ? " · CHIMNEY LOOP COMPLETE" : "";
     comboMessage.textContent =
       `${kind} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${quotaMessage}`;
-    intersectionImpact.x = JUNCTION_X;
-    intersectionImpact.y = JUNCTION_Y;
+    intersectionImpact.x = gate.x;
+    intersectionImpact.y = gate.y;
     intersectionImpact.life = INTERSECTION_FLASH_TIME;
     intersectionImpact.kind = kind === "NEAR MISS" ? "near" : "clean";
     setJunctionState(kind, intersectionImpact.kind);
@@ -560,6 +611,7 @@
   syncCleanPassQuota();
   syncHullIntegrity(0);
   syncHullIntegrity(1);
+  syncHullIntegrity(2);
   syncDepthHazard();
 
   function randomBetween(min, max) {
@@ -664,54 +716,30 @@
     return time >= 0 && time <= 1 ? time : null;
   }
 
-  function junctionCrossingFraction(pod, podIndex) {
-    if (podIndex === 0) {
-      const movementX = pod.x - pod.previousX;
-      if (movementX <= 0 || pod.previousX >= JUNCTION_X || pod.x < JUNCTION_X) {
-        return null;
-      }
+  function junctionCrossingFraction(pod) {
+    const movementX = pod.x - pod.previousX;
+    if (movementX === 0) return null;
 
-      const fraction = (JUNCTION_X - pod.previousX) / movementX;
+    for (const gate of serpentinePassGates) {
+      const crossedGate =
+        movementX > 0
+          ? pod.previousX < gate.x && pod.x >= gate.x
+          : pod.previousX > gate.x && pod.x <= gate.x;
+      if (!crossedGate) continue;
+
+      const fraction = (gate.x - pod.previousX) / movementX;
       const crossingY = pod.previousY + (pod.y - pod.previousY) * fraction;
-      return Math.abs(crossingY - JUNCTION_Y) <= JUNCTION_GATE_TOLERANCE
-        ? fraction
-        : null;
+      if (Math.abs(crossingY - gate.y) <= JUNCTION_GATE_TOLERANCE) {
+        return { fraction, gate };
+      }
     }
-
-    const movementY = pod.y - pod.previousY;
-    if (movementY >= 0 || pod.previousY <= JUNCTION_Y || pod.y > JUNCTION_Y) {
-      return null;
-    }
-
-    const fraction = (JUNCTION_Y - pod.previousY) / movementY;
-    const crossingX = pod.previousX + (pod.x - pod.previousX) * fraction;
-    return Math.abs(crossingX - JUNCTION_X) <= JUNCTION_GATE_TOLERANCE
-      ? fraction
-      : null;
+    return null;
   }
 
-  function registerJunctionPass(podIndex, time, speed) {
-    const otherIndex = 1 - podIndex;
-    const otherPass = lastJunctionPasses[otherIndex];
-    const currentPass = { time, speed };
-
-    if (otherPass && Math.abs(time - otherPass.time) <= PASS_PAIR_WINDOW) {
-      const gap = Math.abs(time - otherPass.time);
-      const averageSpeed = (speed + otherPass.speed) / 2;
-      const closestApproach = averageSpeed * gap / Math.SQRT2;
-      const isNearMiss =
-        Math.max(time, otherPass.time) <= nearMissPendingUntil ||
-        closestApproach <= NEAR_MISS_DISTANCE;
-
-      awardJunctionPass(isNearMiss ? "NEAR MISS" : "CLEAN PASS");
-      lastJunctionPasses[0] = null;
-      lastJunctionPasses[1] = null;
-      nearMissPendingUntil = -1;
-      return;
-    }
-
-    if (otherPass) lastJunctionPasses[otherIndex] = null;
-    lastJunctionPasses[podIndex] = currentPass;
+  function registerJunctionPass(time, gate) {
+    const isNearMiss = time <= nearMissPendingUntil;
+    awardJunctionPass(isNearMiss ? "NEAR MISS" : "CLEAN PASS", gate);
+    if (isNearMiss) nearMissPendingUntil = -1;
   }
 
   function update(dt) {
@@ -781,47 +809,70 @@
       if (intersectionImpact.life === 0) setJunctionState("CLEAR", "");
     }
 
-    const [horizontalPod, verticalPod] = ballastPods;
-    advancePod(horizontalPod, dt);
-    advancePod(verticalPod, dt);
+    for (const pod of ballastPods) {
+      advancePod(pod, dt);
+    }
 
-    if (verticalPod.waitTime === 0) {
-      const hitTime = sweptCollisionTime(
-        horizontalPod,
-        verticalPod,
-        POD_COLLISION_RADIUS * 2
-      );
-      if (hitTime !== null) {
-        const startX = verticalPod.previousX - horizontalPod.previousX;
-        const startY = verticalPod.previousY - horizontalPod.previousY;
+    for (let firstIndex = 0; firstIndex < ballastPods.length; firstIndex += 1) {
+      for (let secondIndex = firstIndex + 1; secondIndex < ballastPods.length; secondIndex += 1) {
+        const firstPod = ballastPods[firstIndex];
+        const secondPod = ballastPods[secondIndex];
+        const hitTime = sweptCollisionTime(
+          firstPod,
+          secondPod,
+          POD_COLLISION_RADIUS * 2
+        );
+        if (hitTime === null) continue;
+
+        const firstMoveX = firstPod.x - firstPod.previousX;
+        const firstMoveY = firstPod.y - firstPod.previousY;
+        const secondMoveX = secondPod.x - secondPod.previousX;
+        const secondMoveY = secondPod.y - secondPod.previousY;
+        const firstMoveLength = Math.hypot(firstMoveX, firstMoveY);
+        const secondMoveLength = Math.hypot(secondMoveX, secondMoveY);
+        let yieldingPod =
+          firstMoveLength > secondMoveLength ? firstPod : secondPod;
+        if (yieldingPod.waitTime > 0) {
+          yieldingPod = yieldingPod === firstPod ? secondPod : firstPod;
+        }
+        if (yieldingPod.waitTime > 0) continue;
+
+        const startX = secondPod.previousX - firstPod.previousX;
+        const startY = secondPod.previousY - firstPod.previousY;
         if (startX * startX + startY * startY < (POD_COLLISION_RADIUS * 2) ** 2) {
-          const node = rheostatNodes[verticalPod.nodeIndex];
+          const node = rheostatNodes[yieldingPod.nodeIndex];
           node.hullIntegrity = Math.max(0, node.hullIntegrity - 1);
-          syncHullIntegrity(verticalPod.nodeIndex);
+          syncHullIntegrity(yieldingPod.nodeIndex);
         }
 
-        const verticalMoveX = verticalPod.x - verticalPod.previousX;
-        const verticalMoveY = verticalPod.y - verticalPod.previousY;
-        const verticalMoveLength = Math.hypot(verticalMoveX, verticalMoveY);
-        const hitX = verticalPod.previousX + verticalMoveX * hitTime;
-        const hitY = verticalPod.previousY + verticalMoveY * hitTime;
-        const horizontalHitX =
-          horizontalPod.previousX +
-          (horizontalPod.x - horizontalPod.previousX) * hitTime;
-        const horizontalHitY =
-          horizontalPod.previousY +
-          (horizontalPod.y - horizontalPod.previousY) * hitTime;
+        const yieldingMoveX = yieldingPod.x - yieldingPod.previousX;
+        const yieldingMoveY = yieldingPod.y - yieldingPod.previousY;
+        const yieldingMoveLength = Math.hypot(yieldingMoveX, yieldingMoveY);
+        const yieldingHitX =
+          yieldingPod.previousX + yieldingMoveX * hitTime;
+        const yieldingHitY =
+          yieldingPod.previousY + yieldingMoveY * hitTime;
+        const firstHitX =
+          firstPod.previousX + firstMoveX * hitTime;
+        const firstHitY =
+          firstPod.previousY + firstMoveY * hitTime;
+        const secondHitX =
+          secondPod.previousX + secondMoveX * hitTime;
+        const secondHitY =
+          secondPod.previousY + secondMoveY * hitTime;
 
-        if (verticalMoveLength > 0) {
-          verticalPod.x =
-            hitX - (verticalMoveX / verticalMoveLength) * POD_YIELD_DISTANCE;
-          verticalPod.y =
-            hitY - (verticalMoveY / verticalMoveLength) * POD_YIELD_DISTANCE;
-          verticalPod.waitTime = POD_YIELD_TIME;
+        if (yieldingMoveLength > 0) {
+          yieldingPod.x =
+            yieldingHitX -
+            (yieldingMoveX / yieldingMoveLength) * POD_YIELD_DISTANCE;
+          yieldingPod.y =
+            yieldingHitY -
+            (yieldingMoveY / yieldingMoveLength) * POD_YIELD_DISTANCE;
+          yieldingPod.waitTime = POD_YIELD_TIME;
         }
 
-        intersectionImpact.x = (hitX + horizontalHitX) / 2;
-        intersectionImpact.y = (hitY + horizontalHitY) / 2;
+        intersectionImpact.x = (firstHitX + secondHitX) / 2;
+        intersectionImpact.y = (firstHitY + secondHitY) / 2;
         intersectionImpact.life = INTERSECTION_FLASH_TIME;
         intersectionImpact.kind = "near";
         nearMissPendingUntil = sceneTime + PASS_PAIR_WINDOW;
@@ -829,21 +880,14 @@
       }
     }
 
-    const horizontalCrossing = junctionCrossingFraction(horizontalPod, 0);
-    if (horizontalCrossing !== null) {
-      registerJunctionPass(
-        0,
-        sceneTime - dt + horizontalCrossing * dt,
-        rheostatNodes[horizontalPod.nodeIndex].ballastSpeed
-      );
-    }
-    const verticalCrossing = junctionCrossingFraction(verticalPod, 1);
-    if (verticalCrossing !== null) {
-      registerJunctionPass(
-        1,
-        sceneTime - dt + verticalCrossing * dt,
-        rheostatNodes[verticalPod.nodeIndex].ballastSpeed
-      );
+    for (const pod of ballastPods) {
+      const crossing = junctionCrossingFraction(pod);
+      if (crossing !== null) {
+        registerJunctionPass(
+          sceneTime - dt + crossing.fraction * dt,
+          crossing.gate
+        );
+      }
     }
   }
 
@@ -991,12 +1035,20 @@
 
   function drawThermalVents() {
     for (const vent of thermalVents) {
-      const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 2.4 + vent.phase);
-      const plumeHeight = 154 + pulse * 26;
+      const pulse = vent.active
+        ? 0.5 + 0.5 * Math.sin(sceneTime * 2.4 + vent.phase)
+        : 0.12;
+      const plumeHeight = vent.active ? 154 + pulse * 26 : 78;
       const plumeTop = vent.baseY - plumeHeight;
       const plume = context.createLinearGradient(0, vent.baseY, 0, plumeTop);
-      plume.addColorStop(0, `rgba(67, 223, 190, ${0.19 + pulse * 0.08})`);
-      plume.addColorStop(0.58, `rgba(54, 194, 180, ${0.07 + pulse * 0.04})`);
+      plume.addColorStop(
+        0,
+        `rgba(67, 223, 190, ${vent.active ? 0.19 + pulse * 0.08 : 0.035})`
+      );
+      plume.addColorStop(
+        0.58,
+        `rgba(54, 194, 180, ${vent.active ? 0.07 + pulse * 0.04 : 0.012})`
+      );
       plume.addColorStop(1, "rgba(54, 194, 180, 0)");
 
       context.save();
@@ -1024,21 +1076,25 @@
       context.fill();
 
       context.globalCompositeOperation = "lighter";
-      for (let mote = 0; mote < 5; mote += 1) {
-        const progress = (sceneTime * 0.38 + mote / 5 + vent.phase) % 1;
-        const drift = Math.sin(sceneTime * 3 + mote * 1.8 + vent.phase) * 13;
-        const x = vent.x + drift;
-        const y = vent.baseY - progress * plumeHeight;
-        const alpha = (1 - progress) * (0.32 + pulse * 0.28);
-        context.fillStyle = `rgba(159, 255, 221, ${alpha})`;
-        context.beginPath();
-        context.arc(x, y, 1.5 + (1 - progress) * 1.7, 0, Math.PI * 2);
-        context.fill();
+      if (vent.active) {
+        for (let mote = 0; mote < 5; mote += 1) {
+          const progress = (sceneTime * 0.38 + mote / 5 + vent.phase) % 1;
+          const drift = Math.sin(sceneTime * 3 + mote * 1.8 + vent.phase) * 13;
+          const x = vent.x + drift;
+          const y = vent.baseY - progress * plumeHeight;
+          const alpha = (1 - progress) * (0.32 + pulse * 0.28);
+          context.fillStyle = `rgba(159, 255, 221, ${alpha})`;
+          context.beginPath();
+          context.arc(x, y, 1.5 + (1 - progress) * 1.7, 0, Math.PI * 2);
+          context.fill();
+        }
       }
 
       context.globalCompositeOperation = "source-over";
       context.fillStyle = "rgba(12, 45, 50, 0.92)";
-      context.strokeStyle = `rgba(111, 220, 184, ${0.48 + pulse * 0.3})`;
+      context.strokeStyle = vent.active
+        ? `rgba(111, 220, 184, ${0.48 + pulse * 0.3})`
+        : "rgba(111, 150, 155, 0.22)";
       context.lineWidth = 2;
       context.beginPath();
       context.ellipse(vent.x, vent.baseY, 24, 8, 0, 0, Math.PI * 2);
@@ -1054,39 +1110,41 @@
     context.lineJoin = "round";
     context.setLineDash([]);
 
-    for (const pod of ballastPods) {
-      const route = pod.route;
-      context.beginPath();
-      context.moveTo(route[0].x, route[0].y);
-      for (let i = 1; i < route.length; i += 1) {
-        context.lineTo(route[i].x, route[i].y);
-      }
-      context.closePath();
-      context.strokeStyle = "rgba(2, 10, 18, 0.8)";
-      context.lineWidth = 24;
-      context.stroke();
-      context.strokeStyle = "rgba(133, 103, 58, 0.43)";
-      context.lineWidth = 11;
-      context.stroke();
-      context.setLineDash([3, 17]);
-      context.strokeStyle = "rgba(220, 178, 103, 0.52)";
-      context.lineWidth = 1.5;
-      context.stroke();
-      context.setLineDash([]);
+    context.beginPath();
+    context.moveTo(serpentineRoute[0].x, serpentineRoute[0].y);
+    for (let i = 1; i < serpentineRoute.length; i += 1) {
+      context.lineTo(serpentineRoute[i].x, serpentineRoute[i].y);
     }
+    context.closePath();
+    context.strokeStyle = "rgba(2, 10, 18, 0.8)";
+    context.lineWidth = 24;
+    context.stroke();
+    context.strokeStyle = "rgba(133, 103, 58, 0.43)";
+    context.lineWidth = 11;
+    context.stroke();
+    context.setLineDash([3, 17]);
+    context.strokeStyle = "rgba(220, 178, 103, 0.52)";
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.setLineDash([]);
 
-    context.fillStyle = "rgba(5, 20, 29, 0.82)";
-    context.strokeStyle = "rgba(197, 151, 77, 0.7)";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.roundRect(594, 444, 92, 92, 12);
-    context.fill();
-    context.stroke();
-    context.strokeStyle = "rgba(104, 221, 216, 0.48)";
-    context.lineWidth = 1;
-    context.beginPath();
-    context.arc(640, 490, 28, 0, Math.PI * 2);
-    context.stroke();
+    for (const gate of serpentinePassGates) {
+      context.fillStyle = "rgba(5, 20, 29, 0.84)";
+      context.strokeStyle =
+        gate.y === JUNCTION_Y
+          ? "rgba(197, 151, 77, 0.8)"
+          : "rgba(104, 221, 216, 0.46)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(gate.x - 42, gate.y - 22, 84, 44, 8);
+      context.fill();
+      context.stroke();
+      context.strokeStyle = "rgba(104, 221, 216, 0.48)";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(gate.x, gate.y, 13, 0, Math.PI * 2);
+      context.stroke();
+    }
     context.restore();
   }
 
