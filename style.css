@@ -238,6 +238,112 @@ body {
   gap: 8px;
 }
 
+.quick-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.resistance-presets {
+  min-width: 0;
+  flex: 1;
+}
+
+.preset-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 5px;
+  color: #7897a2;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.preset-heading output {
+  color: #9af0ec;
+  font-weight: 700;
+}
+
+.preset-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.preset-button,
+.sound-toggle {
+  border: 1px solid rgba(115, 218, 227, 0.2);
+  border-radius: 6px;
+  background: rgba(8, 29, 44, 0.82);
+  color: #bce7e8;
+  font: inherit;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.preset-button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 5px;
+  font-size: 9px;
+  text-align: left;
+}
+
+.preset-button kbd {
+  padding: 2px 4px;
+  border: 1px solid rgba(130, 194, 203, 0.24);
+  border-radius: 4px;
+  color: #70cbd0;
+  font: inherit;
+}
+
+.preset-button span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preset-button small {
+  color: #7897a2;
+  font-size: 8px;
+}
+
+.preset-button[aria-pressed="true"] {
+  border-color: rgba(115, 218, 227, 0.56);
+  background: rgba(21, 71, 79, 0.72);
+  color: #f0fbfc;
+}
+
+.sound-toggle {
+  min-height: 34px;
+  flex: 0 0 auto;
+  padding: 0 9px;
+  color: #8cebc3;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.sound-toggle[aria-pressed="false"] {
+  color: #7897a2;
+}
+
+.preset-button:hover,
+.sound-toggle:hover {
+  border-color: rgba(115, 218, 227, 0.62);
+  background: rgba(21, 71, 79, 0.82);
+}
+
+.preset-button:focus-visible,
+.sound-toggle:focus-visible {
+  outline: 2px solid #8cebc3;
+  outline-offset: 2px;
+}
+
 .node-card {
   min-width: 0;
   padding: 10px;
@@ -583,6 +689,19 @@ body {
 @media (max-width: 520px) {
   .node-grid {
     grid-template-columns: 1fr;
+  }
+
+  .quick-controls {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .resistance-presets {
+    flex-basis: 100%;
+  }
+
+  .sound-toggle {
+    width: 100%;
   }
 
   .run-readouts {

@@ -36,6 +36,11 @@
   const LOW_RESISTANCE_HEAT_THRESHOLD = 20;
   const THERMAL_LOCKOUT_SECONDS = 2;
   const THERMAL_LOCKOUT_COOL_RATE = 0.2;
+  const RESISTANCE_PRESETS = [
+    { key: "1", value: 10 },
+    { key: "2", value: 55 },
+    { key: "3", value: 100 }
+  ];
   const DEPTH_HAZARD_DURATIONS = {
     telegraph: 5,
     crushing: 2.4,
@@ -107,6 +112,11 @@
   const pressureFill = document.getElementById("pressure-fill");
   const hazardWarningText = document.getElementById("hazard-warning-text");
   const thermalVentValue = document.getElementById("thermal-vent-value");
+  const resistancePresetButtons = Array.from(
+    document.querySelectorAll("[data-resistance-preset]")
+  );
+  const presetNodeValue = document.getElementById("preset-node-value");
+  const soundToggle = document.getElementById("sound-toggle");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
@@ -244,9 +254,163 @@
   let activeThermalVentIndex = 0;
   let displayedHazardState = "";
   let displayedPressure = -1;
+  let soundEnabled = true;
+  let audioContext = null;
+  let masterGain = null;
+  let hydroHumOscillators = [];
+  let hydroHumGains = [];
+  let lastHydroHumUpdate = 0;
+  let lastCoilClickTime = -Infinity;
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
+  }
+
+  function syncSoundToggle() {
+    soundToggle.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
+    soundToggle.setAttribute("aria-pressed", String(soundEnabled));
+  }
+
+  function handleAudioFailure(error) {
+    soundEnabled = false;
+    soundToggle.disabled = true;
+    soundToggle.textContent = "Audio unavailable";
+    soundToggle.setAttribute("aria-pressed", "false");
+    console.error("Unable to start procedural game audio.", error);
+  }
+
+  function activateAudio() {
+    if (!soundEnabled) return;
+
+    if (!audioContext) {
+      const AudioContextConstructor =
+        window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) {
+        handleAudioFailure(new Error("Web Audio API is not supported."));
+        return;
+      }
+
+      audioContext = new AudioContextConstructor();
+      masterGain = audioContext.createGain();
+      masterGain.gain.value = 0;
+      masterGain.connect(audioContext.destination);
+
+      const humVoices = [
+        { type: "sine", frequency: 42, gain: 0.14 },
+        { type: "triangle", frequency: 63, gain: 0.045 }
+      ];
+      for (const voice of humVoices) {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = voice.type;
+        oscillator.frequency.value = voice.frequency;
+        gain.gain.value = 0;
+        oscillator.connect(gain);
+        gain.connect(masterGain);
+        oscillator.start();
+        hydroHumOscillators.push(oscillator);
+        hydroHumGains.push(gain);
+      }
+    }
+
+    const now = audioContext.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setTargetAtTime(0.32, now, 0.04);
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch(handleAudioFailure);
+    }
+  }
+
+  function playTone(
+    frequency,
+    slideToFrequency,
+    duration,
+    volume,
+    waveform,
+    startDelay = 0
+  ) {
+    if (
+      !soundEnabled ||
+      !audioContext ||
+      audioContext.state !== "running"
+    ) {
+      return;
+    }
+
+    const startTime = audioContext.currentTime + startDelay;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, startTime);
+    oscillator.frequency.exponentialRampToValueAtTime(
+      slideToFrequency,
+      startTime + duration
+    );
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(
+      0.0001,
+      startTime + duration + 0.025
+    );
+    oscillator.connect(gain);
+    gain.connect(masterGain);
+    oscillator.addEventListener("ended", () => {
+      oscillator.disconnect();
+      gain.disconnect();
+    }, { once: true });
+    oscillator.start(startTime);
+    oscillator.stop(startTime + duration + 0.03);
+  }
+
+  function playCoilClick() {
+    if (!audioContext || audioContext.state !== "running") return;
+    const now = audioContext.currentTime;
+    if (now - lastCoilClickTime < 0.045) return;
+    lastCoilClickTime = now;
+    playTone(960, 560, 0.035, 0.12, "square");
+    playTone(280, 190, 0.055, 0.11, "sine", 0.006);
+  }
+
+  function playComboChime(streak) {
+    const note = 510 + streak * 38;
+    playTone(note, note * 1.04, 0.19, 0.14, "sine");
+    playTone(note * 1.5, note * 1.5, 0.26, 0.095, "triangle", 0.075);
+  }
+
+  function playPressureKlaxon() {
+    playTone(190, 118, 0.32, 0.17, "sawtooth");
+    playTone(158, 98, 0.34, 0.15, "sawtooth", 0.28);
+  }
+
+  function updateHydroHum() {
+    if (
+      !soundEnabled ||
+      !audioContext ||
+      audioContext.state !== "running"
+    ) {
+      return;
+    }
+
+    const now = audioContext.currentTime;
+    if (now - lastHydroHumUpdate < 0.1) return;
+    lastHydroHumUpdate = now;
+
+    const averageSpeed =
+      rheostatNodes.reduce((total, node) => total + node.ballastSpeed, 0) /
+      rheostatNodes.length;
+    const speedRatio = clamp(averageSpeed / MAX_BALLAST_SPEED, 0, 1);
+    const baseFrequency = 38 + speedRatio * 74;
+    const frequencies = [baseFrequency, baseFrequency * 1.5];
+    const levels = [0.14, 0.045];
+
+    for (let i = 0; i < hydroHumOscillators.length; i += 1) {
+      const oscillator = hydroHumOscillators[i];
+      const gain = hydroHumGains[i];
+      oscillator.frequency.cancelScheduledValues(now);
+      oscillator.frequency.setTargetAtTime(frequencies[i], now, 0.11);
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(levels[i] * speedRatio, now, 0.13);
+    }
   }
 
   function syncControls() {
@@ -405,6 +569,9 @@
     depthHazard.state = state;
     depthHazard.elapsed = 0;
     depthHazard.duration = DEPTH_HAZARD_DURATIONS[state];
+    if (state === "telegraph") {
+      playPressureKlaxon();
+    }
     if (state === "crushing") {
       for (const pod of ballastPods) {
         pod.crushDamagedThisCycle = false;
@@ -586,6 +753,7 @@
   function awardJunctionPass(kind, gate) {
     comboStreak = Math.min(comboStreak + 1, 8);
     comboWindowRemaining = COMBO_CHAIN_WINDOW;
+    playComboChime(comboStreak);
 
     const extension =
       MIN_OXYGEN_BONUS +
@@ -610,12 +778,18 @@
   }
 
   function setResistance(nodeIndex, value) {
-    rheostatNodes[nodeIndex].resistanceOhms = clamp(
+    const node = rheostatNodes[nodeIndex];
+    const resistanceOhms = clamp(
       Math.round(value),
       RESISTANCE_MIN,
       RESISTANCE_MAX
     );
+    if (node.resistanceOhms === resistanceOhms) return;
+
+    node.resistanceOhms = resistanceOhms;
     syncControls();
+    syncResistancePresetControls();
+    playCoilClick();
   }
 
   function setTargetCurrent(value) {
@@ -632,7 +806,22 @@
     for (let i = 0; i < nodeCards.length; i += 1) {
       nodeCards[i].classList.toggle("is-active", i === activeNodeIndex);
     }
+    syncResistancePresetControls();
   }
+
+  function syncResistancePresetControls() {
+    const resistanceOhms = rheostatNodes[activeNodeIndex].resistanceOhms;
+    presetNodeValue.value = `Node ${rheostatNodes[activeNodeIndex].label}`;
+    for (const button of resistancePresetButtons) {
+      button.setAttribute(
+        "aria-pressed",
+        String(Number(button.dataset.resistancePreset) === resistanceOhms)
+      );
+    }
+  }
+
+  document.addEventListener("pointerdown", activateAudio, { passive: true });
+  window.addEventListener("keydown", activateAudio);
 
   for (let i = 0; i < resistanceControls.length; i += 1) {
     resistanceControls[i].addEventListener("focus", () => setActiveNode(i));
@@ -644,6 +833,30 @@
   }
   currentControl.addEventListener("input", () => {
     setTargetCurrent(Number(currentControl.value));
+  });
+
+  for (const button of resistancePresetButtons) {
+    button.addEventListener("click", () => {
+      setResistance(
+        activeNodeIndex,
+        Number(button.dataset.resistancePreset)
+      );
+    });
+  }
+
+  soundToggle.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    syncSoundToggle();
+    if (soundEnabled) {
+      activateAudio();
+    } else if (audioContext && masterGain) {
+      masterGain.gain.cancelScheduledValues(audioContext.currentTime);
+      masterGain.gain.setTargetAtTime(
+        0,
+        audioContext.currentTime,
+        0.035
+      );
+    }
   });
 
   window.addEventListener("keydown", (event) => {
@@ -678,6 +891,14 @@
       case "d":
         setTargetCurrent(targetCurrent - CURRENT_STEP);
         break;
+      case "1":
+      case "2":
+      case "3":
+        setResistance(
+          activeNodeIndex,
+          RESISTANCE_PRESETS[Number(event.key) - 1].value
+        );
+        break;
       default:
         return;
     }
@@ -685,6 +906,8 @@
   });
 
   syncControls();
+  syncResistancePresetControls();
+  syncSoundToggle();
   syncHeat();
   syncThermalLockouts();
   syncBallastSpeed();
@@ -868,6 +1091,7 @@
       node.ballastSpeed += (targetSpeed - node.ballastSpeed) * speedResponse;
     }
     syncBallastSpeed();
+    updateHydroHum();
 
     for (const particle of particles) {
       particle.phase += particle.pulseSpeed * dt;

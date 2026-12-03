@@ -159,6 +159,29 @@
           </article>
         </div>
 
+        <div class="quick-controls">
+          <div class="resistance-presets" aria-label="Quick resistance presets">
+            <div class="preset-heading">
+              <span>Quick set</span>
+              <output id="preset-node-value">Node A</output>
+            </div>
+            <div class="preset-buttons">
+              <button type="button" class="preset-button" data-resistance-preset="10" aria-keyshortcuts="1" aria-pressed="false">
+                <kbd>1</kbd><span>Surge <small>10 Ω</small></span>
+              </button>
+              <button type="button" class="preset-button" data-resistance-preset="55" aria-keyshortcuts="2" aria-pressed="true">
+                <kbd>2</kbd><span>Cruise <small>55 Ω</small></span>
+              </button>
+              <button type="button" class="preset-button" data-resistance-preset="100" aria-keyshortcuts="3" aria-pressed="false">
+                <kbd>3</kbd><span>Brake <small>100 Ω</small></span>
+              </button>
+            </div>
+          </div>
+          <button id="sound-toggle" class="sound-toggle" type="button" aria-pressed="true" title="Sound starts after your first interaction">
+            Sound: On
+          </button>
+        </div>
+
         <div class="control-group">
           <label class="control-heading" for="current-control">
             <span>Shared target current</span>
@@ -213,6 +236,8 @@
           <kbd>Q</kbd>/<kbd>A</kbd> selected node
           <span aria-hidden="true">·</span>
           <kbd>E</kbd>/<kbd>D</kbd> current
+          <span aria-hidden="true">·</span>
+          <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> resistance presets
         </p>
       </section>
     </main>
