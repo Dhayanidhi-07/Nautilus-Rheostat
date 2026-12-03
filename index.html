@@ -16,7 +16,7 @@
       <section class="rheostat-panel" aria-labelledby="rheostat-title">
         <p class="panel-kicker">Level 03 / Hydrothermal Chimneys</p>
         <h1 id="rheostat-title">Hydrothermal Chimneys</h1>
-        <p class="panel-subtitle">Guide three pods around the serpentine loop as two chimneys alternate buoyant surges.</p>
+        <p class="panel-subtitle">Tune three independent coils for the primary, secondary, and bypass conveyor lines.</p>
 
         <section id="depth-hazard" class="depth-hazard is-telegraph" aria-label="Depth pressure hazard">
           <div class="hazard-heading">
@@ -46,8 +46,8 @@
         <div class="node-grid">
           <article id="node-card-a" class="node-card is-active" aria-labelledby="node-title-a">
             <header class="node-card-header">
-              <h2 id="node-title-a">Node A</h2>
-              <span>Upper track</span>
+              <h2 id="node-title-a">Coil Alpha</h2>
+              <span>Primary line</span>
             </header>
             <label class="control-heading" for="resistance-control-a">
               <span>Resistance</span>
@@ -61,11 +61,12 @@
               max="100"
               step="1"
               value="55"
+              aria-label="Coil Alpha resistance for the primary conveyor"
             >
             <div class="range-ends" aria-hidden="true"><span>10 Ω</span><span>100 Ω</span></div>
             <div class="hull-row">
               <span>Hull integrity</span>
-              <div id="hull-pips-a" class="hull-pips" role="img" aria-label="Node A hull integrity: 3 of 3">
+              <div id="hull-pips-a" class="hull-pips" role="img" aria-label="Coil Alpha hull integrity: 3 of 3">
                 <span class="is-full"></span><span class="is-full"></span><span class="is-full"></span>
               </div>
             </div>
@@ -73,7 +74,7 @@
               <span>Heat <output id="node-heat-value-a">0%</output></span>
               <span>Speed <output id="node-speed-value-a">18%</output></span>
             </div>
-            <div id="node-heat-meter-a" class="node-heat-meter" role="progressbar" aria-label="Node A coil heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="node-heat-meter-a" class="node-heat-meter" role="progressbar" aria-label="Coil Alpha heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <span id="node-heat-fill-a"></span>
             </div>
             <div class="thermal-status-row">
@@ -84,8 +85,8 @@
 
           <article id="node-card-b" class="node-card" aria-labelledby="node-title-b">
             <header class="node-card-header">
-              <h2 id="node-title-b">Node B</h2>
-              <span>Middle track</span>
+              <h2 id="node-title-b">Coil Beta</h2>
+              <span>Secondary line</span>
             </header>
             <label class="control-heading" for="resistance-control-b">
               <span>Resistance</span>
@@ -99,11 +100,12 @@
               max="100"
               step="1"
               value="55"
+              aria-label="Coil Beta resistance for the secondary conveyor"
             >
             <div class="range-ends" aria-hidden="true"><span>10 Ω</span><span>100 Ω</span></div>
             <div class="hull-row">
               <span>Hull integrity</span>
-              <div id="hull-pips-b" class="hull-pips" role="img" aria-label="Node B hull integrity: 3 of 3">
+              <div id="hull-pips-b" class="hull-pips" role="img" aria-label="Coil Beta hull integrity: 3 of 3">
                 <span class="is-full"></span><span class="is-full"></span><span class="is-full"></span>
               </div>
             </div>
@@ -111,7 +113,7 @@
               <span>Heat <output id="node-heat-value-b">0%</output></span>
               <span>Speed <output id="node-speed-value-b">18%</output></span>
             </div>
-            <div id="node-heat-meter-b" class="node-heat-meter" role="progressbar" aria-label="Node B coil heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="node-heat-meter-b" class="node-heat-meter" role="progressbar" aria-label="Coil Beta heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <span id="node-heat-fill-b"></span>
             </div>
             <div class="thermal-status-row">
@@ -122,8 +124,8 @@
 
           <article id="node-card-c" class="node-card" aria-labelledby="node-title-c">
             <header class="node-card-header">
-              <h2 id="node-title-c">Node C</h2>
-              <span>Lower track</span>
+              <h2 id="node-title-c">Coil Gamma</h2>
+              <span>Bypass line</span>
             </header>
             <label class="control-heading" for="resistance-control-c">
               <span>Resistance</span>
@@ -137,11 +139,12 @@
               max="100"
               step="1"
               value="55"
+              aria-label="Coil Gamma resistance for the bypass conveyor"
             >
             <div class="range-ends" aria-hidden="true"><span>10 Ω</span><span>100 Ω</span></div>
             <div class="hull-row">
               <span>Hull integrity</span>
-              <div id="hull-pips-c" class="hull-pips" role="img" aria-label="Node C hull integrity: 3 of 3">
+              <div id="hull-pips-c" class="hull-pips" role="img" aria-label="Coil Gamma hull integrity: 3 of 3">
                 <span class="is-full"></span><span class="is-full"></span><span class="is-full"></span>
               </div>
             </div>
@@ -149,7 +152,7 @@
               <span>Heat <output id="node-heat-value-c">0%</output></span>
               <span>Speed <output id="node-speed-value-c">18%</output></span>
             </div>
-            <div id="node-heat-meter-c" class="node-heat-meter" role="progressbar" aria-label="Node C coil heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="node-heat-meter-c" class="node-heat-meter" role="progressbar" aria-label="Coil Gamma heat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <span id="node-heat-fill-c"></span>
             </div>
             <div class="thermal-status-row">
@@ -163,7 +166,7 @@
           <div class="resistance-presets" aria-label="Quick resistance presets">
             <div class="preset-heading">
               <span>Quick set</span>
-              <output id="preset-node-value">Node A</output>
+              <output id="preset-node-value">Coil Alpha</output>
             </div>
             <div class="preset-buttons">
               <button type="button" class="preset-button" data-resistance-preset="10" aria-keyshortcuts="1" aria-pressed="false">
@@ -233,7 +236,7 @@
         </p>
 
         <p class="key-hints">
-          <kbd>Q</kbd>/<kbd>A</kbd> selected node
+          <kbd>Q</kbd>/<kbd>A</kbd> selected coil
           <span aria-hidden="true">·</span>
           <kbd>E</kbd>/<kbd>D</kbd> current
           <span aria-hidden="true">·</span>

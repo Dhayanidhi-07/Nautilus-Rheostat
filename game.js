@@ -124,7 +124,8 @@
 
   const rheostatNodes = [
     {
-      label: "A",
+      label: "Alpha",
+      conveyorLine: "Primary",
       resistanceOhms: 55,
       coilHeat: 0,
       thermalLockoutRemaining: 0,
@@ -133,7 +134,8 @@
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     },
     {
-      label: "B",
+      label: "Beta",
+      conveyorLine: "Secondary",
       resistanceOhms: 55,
       coilHeat: 0,
       thermalLockoutRemaining: 0,
@@ -142,7 +144,8 @@
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
     },
     {
-      label: "C",
+      label: "Gamma",
+      conveyorLine: "Bypass",
       resistanceOhms: 55,
       coilHeat: 0,
       thermalLockoutRemaining: 0,
@@ -522,7 +525,7 @@
     const pips = hullPips[nodeIndex].children;
     hullPips[nodeIndex].setAttribute(
       "aria-label",
-      `Node ${node.label} hull integrity: ${node.hullIntegrity} of 3`
+      `Coil ${node.label} hull integrity: ${node.hullIntegrity} of 3`
     );
     for (let i = 0; i < pips.length; i += 1) {
       pips[i].classList.toggle("is-full", i < node.hullIntegrity);
@@ -811,7 +814,8 @@
 
   function syncResistancePresetControls() {
     const resistanceOhms = rheostatNodes[activeNodeIndex].resistanceOhms;
-    presetNodeValue.value = `Node ${rheostatNodes[activeNodeIndex].label}`;
+    const activeNode = rheostatNodes[activeNodeIndex];
+    presetNodeValue.value = `Coil ${activeNode.label} · ${activeNode.conveyorLine}`;
     for (const button of resistancePresetButtons) {
       button.setAttribute(
         "aria-pressed",
