@@ -31,6 +31,8 @@
   const DEPTH_GRADIENT_RADIUS_Y = 132;
   const DEPTH_GRADIENT_SWEEP_START_X = JUNCTION_X - 260;
   const DEPTH_GRADIENT_SWEEP_END_X = JUNCTION_X + 260;
+  const THERMAL_VENT_MAX_BOOST = 0.45;
+  const THERMAL_VENT_BUOYANCY_OFFSET = 12;
   const DEPTH_HAZARD_DURATIONS = {
     telegraph: 5,
     crushing: 2.4,
@@ -113,6 +115,10 @@
   ];
   let targetCurrent = 2.5;
   const particles = [];
+  const thermalVents = [
+    { x: 560, y: 600, baseY: 694, radiusX: 92, radiusY: 116, phase: 0.4 },
+    { x: 740, y: 520, baseY: 628, radiusX: 82, radiusY: 112, phase: 2.2 }
+  ];
   const ballastPods = [
     {
       nodeIndex: 0,
@@ -130,6 +136,8 @@
       angle: 0,
       waitTime: 0,
       depthGradientExposure: 0,
+      thermalVentExposure: 0,
+      buoyancyOffset: 0,
       inDepthGradient: false,
       crushDamagedThisCycle: false,
       previousX: 420,
@@ -151,6 +159,8 @@
       angle: -Math.PI / 2,
       waitTime: 0,
       depthGradientExposure: 0,
+      thermalVentExposure: 0,
+      buoyancyOffset: 0,
       inDepthGradient: false,
       crushDamagedThisCycle: false,
       previousX: 640,
@@ -297,6 +307,31 @@
     const distance = Math.hypot(offsetX, offsetY);
     if (distance >= 1) return 0;
     return clamp((1 - distance) / 0.32, 0, 1) * depthHazard.pressure;
+  }
+
+  function getThermalVentExposure(x, y) {
+    let exposure = 0;
+    for (const vent of thermalVents) {
+      const offsetX = (x - vent.x) / vent.radiusX;
+      const offsetY = (y - vent.y) / vent.radiusY;
+      const distance = Math.hypot(offsetX, offsetY);
+      if (distance < 1) {
+        exposure = Math.max(exposure, clamp((1 - distance) / 0.38, 0, 1));
+      }
+    }
+    return exposure;
+  }
+
+  function updateThermalVents(dt) {
+    for (const vent of thermalVents) {
+      vent.phase += dt * 1.7;
+    }
+    for (const pod of ballastPods) {
+      pod.thermalVentExposure = getThermalVentExposure(pod.x, pod.y);
+      const targetOffset = -THERMAL_VENT_BUOYANCY_OFFSET * pod.thermalVentExposure;
+      const response = 1 - Math.exp(-dt / 0.2);
+      pod.buoyancyOffset += (targetOffset - pod.buoyancyOffset) * response;
+    }
   }
 
   function emitCrushSparks(x, y) {
@@ -687,6 +722,7 @@
     screenShake.remaining = Math.max(0, screenShake.remaining - dt);
     if (screenShake.remaining === 0) screenShake.intensity = 0;
     updateDepthGradientEffects();
+    updateThermalVents(dt);
     oxygenSeconds = Math.max(0, oxygenSeconds - dt);
     syncOxygen();
     if (comboWindowRemaining > 0) {
@@ -704,8 +740,20 @@
       const distortionPulse = 0.5 + 0.5 * Math.sin(sceneTime * 17 + i * 1.7);
       const speedModifier =
         1 - pod.depthGradientExposure * (0.25 + distortionPulse * 0.16);
+      const resistanceBrake =
+        (node.resistanceOhms - RESISTANCE_MIN) /
+        (RESISTANCE_MAX - RESISTANCE_MIN);
+      const ventBoost =
+        1 +
+        pod.thermalVentExposure *
+          THERMAL_VENT_MAX_BOOST *
+          (1 - resistanceBrake);
       const targetSpeed =
-        MAX_BALLAST_SPEED * RESISTANCE_MIN / node.resistanceOhms * speedModifier;
+        MAX_BALLAST_SPEED *
+        RESISTANCE_MIN /
+        node.resistanceOhms *
+        speedModifier *
+        ventBoost;
       node.ballastSpeed += (targetSpeed - node.ballastSpeed) * speedResponse;
     }
     syncBallastSpeed();
@@ -941,6 +989,65 @@
     }
   }
 
+  function drawThermalVents() {
+    for (const vent of thermalVents) {
+      const pulse = 0.5 + 0.5 * Math.sin(sceneTime * 2.4 + vent.phase);
+      const plumeHeight = 154 + pulse * 26;
+      const plumeTop = vent.baseY - plumeHeight;
+      const plume = context.createLinearGradient(0, vent.baseY, 0, plumeTop);
+      plume.addColorStop(0, `rgba(67, 223, 190, ${0.19 + pulse * 0.08})`);
+      plume.addColorStop(0.58, `rgba(54, 194, 180, ${0.07 + pulse * 0.04})`);
+      plume.addColorStop(1, "rgba(54, 194, 180, 0)");
+
+      context.save();
+      context.fillStyle = plume;
+      context.beginPath();
+      context.moveTo(vent.x - 25, vent.baseY);
+      context.bezierCurveTo(
+        vent.x - 8,
+        vent.baseY - plumeHeight * 0.32,
+        vent.x - 36 + pulse * 12,
+        plumeTop + plumeHeight * 0.25,
+        vent.x - 12 + pulse * 10,
+        plumeTop
+      );
+      context.lineTo(vent.x + 14 + pulse * 8, plumeTop);
+      context.bezierCurveTo(
+        vent.x + 34 - pulse * 10,
+        plumeTop + plumeHeight * 0.3,
+        vent.x + 8,
+        vent.baseY - plumeHeight * 0.3,
+        vent.x + 25,
+        vent.baseY
+      );
+      context.closePath();
+      context.fill();
+
+      context.globalCompositeOperation = "lighter";
+      for (let mote = 0; mote < 5; mote += 1) {
+        const progress = (sceneTime * 0.38 + mote / 5 + vent.phase) % 1;
+        const drift = Math.sin(sceneTime * 3 + mote * 1.8 + vent.phase) * 13;
+        const x = vent.x + drift;
+        const y = vent.baseY - progress * plumeHeight;
+        const alpha = (1 - progress) * (0.32 + pulse * 0.28);
+        context.fillStyle = `rgba(159, 255, 221, ${alpha})`;
+        context.beginPath();
+        context.arc(x, y, 1.5 + (1 - progress) * 1.7, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      context.globalCompositeOperation = "source-over";
+      context.fillStyle = "rgba(12, 45, 50, 0.92)";
+      context.strokeStyle = `rgba(111, 220, 184, ${0.48 + pulse * 0.3})`;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.ellipse(vent.x, vent.baseY, 24, 8, 0, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.restore();
+    }
+  }
+
   function drawConveyors() {
     context.save();
     context.lineCap = "round";
@@ -1053,7 +1160,7 @@
         rheostatNodes[pod.nodeIndex].ballastSpeed / MAX_BALLAST_SPEED;
       const bob = Math.sin(pod.phase) * 2;
       context.save();
-      context.translate(pod.x, pod.y + bob);
+      context.translate(pod.x, pod.y + bob + pod.buoyancyOffset);
       context.scale(pod.scale, pod.scale);
       context.rotate(pod.angle);
 
@@ -1071,6 +1178,19 @@
       context.beginPath();
       context.ellipse(0, 0, 62, 34, 0, 0, Math.PI * 2);
       context.fill();
+
+      if (pod.thermalVentExposure > 0) {
+        const ventGlow = context.createRadialGradient(0, 0, 3, 0, 0, 52);
+        ventGlow.addColorStop(
+          0,
+          `rgba(72, 219, 183, ${pod.thermalVentExposure * 0.28})`
+        );
+        ventGlow.addColorStop(1, "rgba(72, 219, 183, 0)");
+        context.fillStyle = ventGlow;
+        context.beginPath();
+        context.ellipse(0, 0, 52, 30, 0, 0, Math.PI * 2);
+        context.fill();
+      }
 
       context.globalCompositeOperation = "source-over";
       context.lineWidth = 1;
@@ -1247,6 +1367,7 @@
       );
     }
     drawBackground();
+    drawThermalVents();
     drawConveyors();
     drawDepthHazard();
     drawParticles();
