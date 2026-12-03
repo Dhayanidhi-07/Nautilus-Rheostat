@@ -43,26 +43,50 @@
   const DEPTH_WAVES = [
     {
       axis: "horizontal",
-      sector: "MARIANA NORTH",
-      startX: 300,
-      endX: 980,
-      centerY: 350,
+      direction: 1,
+      sector: "WEST IRIS",
+      startX: 0,
+      endX: SWITCHYARD_CENTER_X,
+      centerY: SWITCHYARD_CENTER_Y,
+      radiusX: 175,
+      radiusY: 95
+    },
+    {
+      axis: "horizontal",
+      direction: -1,
+      sector: "EAST IRIS",
+      startX: LOGICAL_WIDTH,
+      endX: SWITCHYARD_CENTER_X,
+      centerY: SWITCHYARD_CENTER_Y,
       radiusX: 175,
       radiusY: 95
     },
     {
       axis: "vertical",
-      sector: "MARIANA EAST",
-      centerX: 900,
-      startY: 250,
-      endY: 700,
+      direction: 1,
+      sector: "NORTH IRIS",
+      centerX: SWITCHYARD_CENTER_X,
+      startY: 0,
+      endY: SWITCHYARD_CENTER_Y,
+      radiusX: 135,
+      radiusY: 120
+    },
+    {
+      axis: "vertical",
+      direction: -1,
+      sector: "SOUTH IRIS",
+      centerX: SWITCHYARD_CENTER_X,
+      startY: LOGICAL_HEIGHT,
+      endY: SWITCHYARD_CENTER_Y,
       radiusX: 135,
       radiusY: 120
     }
   ];
   const PRESSURE_GAUGE_POSITIONS = [
     { x: 1040, y: 145 },
-    { x: 1160, y: 440 }
+    { x: 1160, y: 440 },
+    { x: 1040, y: 610 },
+    { x: 1160, y: 250 }
   ];
   const JUNCTION_PROXIMITY_RADIUS = 220;
   const THERMAL_VENT_MAX_BOOST = 0.45;
@@ -93,49 +117,58 @@
   const resistanceControls = [
     document.getElementById("resistance-control-a"),
     document.getElementById("resistance-control-b"),
-    document.getElementById("resistance-control-c")
+    document.getElementById("resistance-control-c"),
+    document.getElementById("resistance-control-d")
   ];
   const currentControl = document.getElementById("current-control");
   const resistanceValues = [
     document.getElementById("resistance-value-a"),
     document.getElementById("resistance-value-b"),
-    document.getElementById("resistance-value-c")
+    document.getElementById("resistance-value-c"),
+    document.getElementById("resistance-value-d")
   ];
   const currentValue = document.getElementById("current-value");
   const heatValues = [
     document.getElementById("node-heat-value-a"),
     document.getElementById("node-heat-value-b"),
-    document.getElementById("node-heat-value-c")
+    document.getElementById("node-heat-value-c"),
+    document.getElementById("node-heat-value-d")
   ];
   const lockoutValues = [
     document.getElementById("node-lockout-value-a"),
     document.getElementById("node-lockout-value-b"),
-    document.getElementById("node-lockout-value-c")
+    document.getElementById("node-lockout-value-c"),
+    document.getElementById("node-lockout-value-d")
   ];
   const heatMeters = [
     document.getElementById("node-heat-meter-a"),
     document.getElementById("node-heat-meter-b"),
-    document.getElementById("node-heat-meter-c")
+    document.getElementById("node-heat-meter-c"),
+    document.getElementById("node-heat-meter-d")
   ];
   const heatFills = [
     document.getElementById("node-heat-fill-a"),
     document.getElementById("node-heat-fill-b"),
-    document.getElementById("node-heat-fill-c")
+    document.getElementById("node-heat-fill-c"),
+    document.getElementById("node-heat-fill-d")
   ];
   const speedValues = [
     document.getElementById("node-speed-value-a"),
     document.getElementById("node-speed-value-b"),
-    document.getElementById("node-speed-value-c")
+    document.getElementById("node-speed-value-c"),
+    document.getElementById("node-speed-value-d")
   ];
   const nodeCards = [
     document.getElementById("node-card-a"),
     document.getElementById("node-card-b"),
-    document.getElementById("node-card-c")
+    document.getElementById("node-card-c"),
+    document.getElementById("node-card-d")
   ];
   const hullPips = [
     document.getElementById("hull-pips-a"),
     document.getElementById("hull-pips-b"),
-    document.getElementById("hull-pips-c")
+    document.getElementById("hull-pips-c"),
+    document.getElementById("hull-pips-d")
   ];
   const intersectionValue = document.getElementById("intersection-value");
   const oxygenValue = document.getElementById("oxygen-value");
@@ -195,6 +228,17 @@
     {
       label: "Gamma",
       conveyorLine: "Bypass",
+      resistanceOhms: 55,
+      coilHeat: 0,
+      thermalLockoutRemaining: 0,
+      hullIntegrity: 3,
+      damageFlashRemaining: 0,
+      crushDamagedThisCycle: false,
+      ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
+    },
+    {
+      label: "Delta",
+      conveyorLine: "Abyssal",
       resistanceOhms: 55,
       coilHeat: 0,
       thermalLockoutRemaining: 0,
@@ -273,7 +317,10 @@
     createBallastPod(1, "heavyOre", 600, 630, 5, 0.76, 3.5),
     createBallastPod(2, "heavyOre", 680, 350, 1, 0.9, 1.1),
     createBallastPod(2, "heavyOre", 480, 560, 4, 0.82, 2.5),
-    createBallastPod(2, "heavyOre", 860, 630, 5, 0.74, 3.9)
+    createBallastPod(2, "heavyOre", 860, 630, 5, 0.74, 3.9),
+    createBallastPod(3, "heavyOre", 850, 350, 1, 0.9, 0.5),
+    createBallastPod(3, "heavyOre", 860, 490, 3, 0.82, 1.9),
+    createBallastPod(3, "heavyOre", 700, 630, 5, 0.74, 3.3)
   ];
   const intersectionImpact = {
     x: SWITCHYARD_CENTER_X,
@@ -1153,6 +1200,9 @@
           RESISTANCE_PRESETS[Number(event.key) - 1].value
         );
         break;
+      case "4":
+        setActiveNode(3);
+        break;
       default:
         return;
     }
@@ -1167,9 +1217,9 @@
   syncBallastSpeed();
   syncOxygen();
   syncCleanPassQuota();
-  syncHullIntegrity(0);
-  syncHullIntegrity(1);
-  syncHullIntegrity(2);
+  for (let i = 0; i < rheostatNodes.length; i += 1) {
+    syncHullIntegrity(i);
+  }
   syncDepthHazard();
   syncCapacitor();
   syncPowerBus();
@@ -1635,19 +1685,21 @@
     context.lineWidth = 2.5;
     context.beginPath();
     if (wave.axis === "horizontal") {
-      const leadingEdgeX = DEPTH_GRADIENT_RADIUS_X * 0.68;
+      const leadingEdgeX =
+        DEPTH_GRADIENT_RADIUS_X * 0.68 * wave.direction;
       context.moveTo(leadingEdgeX, -DEPTH_GRADIENT_RADIUS_Y * 0.7);
       context.lineTo(leadingEdgeX, DEPTH_GRADIENT_RADIUS_Y * 0.7);
-      context.moveTo(leadingEdgeX + 9, -11);
-      context.lineTo(leadingEdgeX + 22, 0);
-      context.lineTo(leadingEdgeX + 9, 11);
+      context.moveTo(leadingEdgeX - 9 * wave.direction, -11);
+      context.lineTo(leadingEdgeX + 22 * wave.direction, 0);
+      context.lineTo(leadingEdgeX - 9 * wave.direction, 11);
     } else {
-      const leadingEdgeY = DEPTH_GRADIENT_RADIUS_Y * 0.68;
+      const leadingEdgeY =
+        DEPTH_GRADIENT_RADIUS_Y * 0.68 * wave.direction;
       context.moveTo(-DEPTH_GRADIENT_RADIUS_X * 0.7, leadingEdgeY);
       context.lineTo(DEPTH_GRADIENT_RADIUS_X * 0.7, leadingEdgeY);
-      context.moveTo(-11, leadingEdgeY + 9);
-      context.lineTo(0, leadingEdgeY + 22);
-      context.lineTo(11, leadingEdgeY + 9);
+      context.moveTo(-11, leadingEdgeY - 9 * wave.direction);
+      context.lineTo(0, leadingEdgeY + 22 * wave.direction);
+      context.lineTo(11, leadingEdgeY - 9 * wave.direction);
     }
     context.stroke();
     context.restore();
@@ -1660,6 +1712,61 @@
       drawClampWalls();
       drawDepthGradientField();
     }
+    drawIrisShutters();
+  }
+
+  function drawIrisShutters() {
+    const pressure = clamp(depthHazard.pressure, 0, 1);
+    if (pressure < 0.02) return;
+
+    const apertureRadius = 820 - pressure * 690;
+    const rotation = sceneTime * 0.12 + depthHazard.waveIndex * 0.16;
+    const irisColor = depthHazard.state === "crushing"
+      ? "255, 158, 119"
+      : "116, 229, 222";
+
+    context.save();
+    context.fillStyle = `rgba(2, 8, 17, ${pressure * 0.38})`;
+    context.beginPath();
+    context.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    context.arc(
+      SWITCHYARD_CENTER_X,
+      SWITCHYARD_CENTER_Y,
+      apertureRadius,
+      0,
+      Math.PI * 2
+    );
+    context.fill("evenodd");
+
+    context.globalCompositeOperation = "screen";
+    context.strokeStyle = `rgba(${irisColor}, ${0.12 + pressure * 0.4})`;
+    context.lineWidth = 2 + pressure * 2;
+    for (let blade = 0; blade < 8; blade += 1) {
+      const startAngle = rotation + blade * Math.PI / 4;
+      context.beginPath();
+      context.arc(
+        SWITCHYARD_CENTER_X,
+        SWITCHYARD_CENTER_Y,
+        apertureRadius,
+        startAngle,
+        startAngle + Math.PI / 8
+      );
+      context.stroke();
+
+      const innerRadius = Math.max(0, apertureRadius - 22);
+      const outerRadius = apertureRadius + 14;
+      context.beginPath();
+      context.moveTo(
+        SWITCHYARD_CENTER_X + Math.cos(startAngle) * innerRadius,
+        SWITCHYARD_CENTER_Y + Math.sin(startAngle) * innerRadius
+      );
+      context.lineTo(
+        SWITCHYARD_CENTER_X + Math.cos(startAngle) * outerRadius,
+        SWITCHYARD_CENTER_Y + Math.sin(startAngle) * outerRadius
+      );
+      context.stroke();
+    }
+    context.restore();
   }
 
   function drawWaterDistortionOverlay() {
