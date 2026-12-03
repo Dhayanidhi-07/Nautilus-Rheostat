@@ -13,6 +13,10 @@
   const CURRENT_STEP = 0.1;
   const MAX_BALLAST_SPEED = 900;
   const SPEED_RESPONSE_TIME = 0.75;
+  const POD_COLLISION_RADIUS = 24;
+  const POD_YIELD_DISTANCE = 60;
+  const POD_YIELD_TIME = 1;
+  const INTERSECTION_FLASH_TIME = 0.7;
 
   const canvas = document.getElementById("scene-canvas");
   const context = canvas.getContext("2d", { alpha: false });
@@ -24,6 +28,7 @@
   const heatMeter = document.getElementById("heat-meter");
   const heatFill = document.getElementById("heat-fill");
   const ballastSpeedValue = document.getElementById("ballast-speed-value");
+  const intersectionValue = document.getElementById("intersection-value");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
@@ -37,9 +42,42 @@
   };
   const particles = [];
   const ballastPods = [
-    { x: 210, y: 500, scale: 1, phase: 0 },
-    { x: 690, y: 575, scale: 0.78, phase: 2.1 }
+    {
+      x: 420,
+      y: 490,
+      scale: 1,
+      phase: 0,
+      route: [
+        { x: -90, y: 490 },
+        { x: 1370, y: 490 },
+        { x: 1370, y: 660 },
+        { x: -90, y: 660 }
+      ],
+      waypointIndex: 1,
+      angle: 0,
+      waitTime: 0,
+      previousX: 420,
+      previousY: 490
+    },
+    {
+      x: 640,
+      y: 710,
+      scale: 0.82,
+      phase: 2.1,
+      route: [
+        { x: 640, y: 780 },
+        { x: 640, y: -60 },
+        { x: 820, y: -60 },
+        { x: 820, y: 780 }
+      ],
+      waypointIndex: 1,
+      angle: -Math.PI / 2,
+      waitTime: 0,
+      previousX: 640,
+      previousY: 710
+    }
   ];
+  const intersectionImpact = { x: 640, y: 490, life: 0 };
   const viewport = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
   let accumulator = 0;
   let previousTime = 0;
@@ -74,6 +112,11 @@
 
     displayedBallastSpeed = speedPercent;
     ballastSpeedValue.value = `${speedPercent}%`;
+  }
+
+  function setIntersectionContact(active) {
+    intersectionValue.value = active ? "CONTACT" : "CLEAR";
+    intersectionValue.classList.toggle("is-contact", active);
   }
 
   function setResistance(value) {
@@ -173,6 +216,68 @@
     canvas.style.height = `${viewport.height}px`;
   }
 
+  function advancePod(pod, dt) {
+    pod.previousX = pod.x;
+    pod.previousY = pod.y;
+
+    if (pod.waitTime > 0) {
+      pod.waitTime = Math.max(0, pod.waitTime - dt);
+      return;
+    }
+
+    let remaining = rheostatNode.ballastSpeed * dt;
+    let transitions = 0;
+    while (remaining > 0.0001 && transitions < pod.route.length + 1) {
+      const waypoint = pod.route[pod.waypointIndex];
+      const dx = waypoint.x - pod.x;
+      const dy = waypoint.y - pod.y;
+      const distance = Math.hypot(dx, dy);
+
+      if (distance <= remaining) {
+        pod.x = waypoint.x;
+        pod.y = waypoint.y;
+        remaining -= distance;
+        pod.waypointIndex = (pod.waypointIndex + 1) % pod.route.length;
+        transitions += 1;
+        continue;
+      }
+
+      const directionX = dx / distance;
+      const directionY = dy / distance;
+      pod.x += directionX * remaining;
+      pod.y += directionY * remaining;
+      pod.angle = Math.atan2(directionY, directionX);
+      remaining = 0;
+    }
+
+    const nextWaypoint = pod.route[pod.waypointIndex];
+    pod.angle = Math.atan2(nextWaypoint.y - pod.y, nextWaypoint.x - pod.x);
+    pod.phase += dt * 1.4;
+  }
+
+  function sweptCollisionTime(first, second, combinedRadius) {
+    const startX = second.previousX - first.previousX;
+    const startY = second.previousY - first.previousY;
+    const velocityX =
+      (second.x - second.previousX) - (first.x - first.previousX);
+    const velocityY =
+      (second.y - second.previousY) - (first.y - first.previousY);
+    const radiusSquared = combinedRadius * combinedRadius;
+    const c = startX * startX + startY * startY - radiusSquared;
+
+    if (c <= 0) return 0;
+
+    const a = velocityX * velocityX + velocityY * velocityY;
+    if (a === 0) return null;
+
+    const b = 2 * (startX * velocityX + startY * velocityY);
+    const discriminant = b * b - 4 * a * c;
+    if (discriminant < 0) return null;
+
+    const time = (-b - Math.sqrt(discriminant)) / (2 * a);
+    return time >= 0 && time <= 1 ? time : null;
+  }
+
   function update(dt) {
     sceneTime += dt;
     const targetSpeed =
@@ -202,11 +307,90 @@
       if (particle.x > LOGICAL_WIDTH + 10) particle.x = -10;
     }
 
-    for (const pod of ballastPods) {
-      pod.x += rheostatNode.ballastSpeed * dt;
-      pod.phase += dt * 1.4;
-      if (pod.x > LOGICAL_WIDTH + 70) pod.x = -90;
+    if (intersectionImpact.life > 0) {
+      intersectionImpact.life = Math.max(0, intersectionImpact.life - dt);
+      if (intersectionImpact.life === 0) setIntersectionContact(false);
     }
+
+    const [horizontalPod, verticalPod] = ballastPods;
+    advancePod(horizontalPod, dt);
+    advancePod(verticalPod, dt);
+
+    if (verticalPod.waitTime === 0) {
+      const hitTime = sweptCollisionTime(
+        horizontalPod,
+        verticalPod,
+        POD_COLLISION_RADIUS * 2
+      );
+      if (hitTime !== null) {
+        const verticalMoveX = verticalPod.x - verticalPod.previousX;
+        const verticalMoveY = verticalPod.y - verticalPod.previousY;
+        const verticalMoveLength = Math.hypot(verticalMoveX, verticalMoveY);
+        const hitX = verticalPod.previousX + verticalMoveX * hitTime;
+        const hitY = verticalPod.previousY + verticalMoveY * hitTime;
+        const horizontalHitX =
+          horizontalPod.previousX +
+          (horizontalPod.x - horizontalPod.previousX) * hitTime;
+        const horizontalHitY =
+          horizontalPod.previousY +
+          (horizontalPod.y - horizontalPod.previousY) * hitTime;
+
+        if (verticalMoveLength > 0) {
+          verticalPod.x =
+            hitX - (verticalMoveX / verticalMoveLength) * POD_YIELD_DISTANCE;
+          verticalPod.y =
+            hitY - (verticalMoveY / verticalMoveLength) * POD_YIELD_DISTANCE;
+          verticalPod.waitTime = POD_YIELD_TIME;
+        }
+
+        intersectionImpact.x = (hitX + horizontalHitX) / 2;
+        intersectionImpact.y = (hitY + horizontalHitY) / 2;
+        intersectionImpact.life = INTERSECTION_FLASH_TIME;
+        setIntersectionContact(true);
+      }
+    }
+  }
+
+  function drawConveyors() {
+    context.save();
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.setLineDash([]);
+
+    for (const pod of ballastPods) {
+      const route = pod.route;
+      context.beginPath();
+      context.moveTo(route[0].x, route[0].y);
+      for (let i = 1; i < route.length; i += 1) {
+        context.lineTo(route[i].x, route[i].y);
+      }
+      context.closePath();
+      context.strokeStyle = "rgba(2, 10, 18, 0.8)";
+      context.lineWidth = 24;
+      context.stroke();
+      context.strokeStyle = "rgba(133, 103, 58, 0.43)";
+      context.lineWidth = 11;
+      context.stroke();
+      context.setLineDash([3, 17]);
+      context.strokeStyle = "rgba(220, 178, 103, 0.52)";
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.setLineDash([]);
+    }
+
+    context.fillStyle = "rgba(5, 20, 29, 0.82)";
+    context.strokeStyle = "rgba(197, 151, 77, 0.7)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(594, 444, 92, 92, 12);
+    context.fill();
+    context.stroke();
+    context.strokeStyle = "rgba(104, 221, 216, 0.48)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.arc(640, 490, 28, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
   }
 
   function drawBackground() {
@@ -274,82 +458,164 @@
 
   function drawBallastPods() {
     context.save();
-    context.lineWidth = 1;
-    context.setLineDash([3, 18]);
-    context.strokeStyle = "rgba(77, 183, 197, 0.12)";
-    for (const pod of ballastPods) {
-      context.beginPath();
-      context.moveTo(0, pod.y + 20 * pod.scale);
-      context.lineTo(LOGICAL_WIDTH, pod.y + 20 * pod.scale);
-      context.stroke();
-    }
-    context.setLineDash([]);
-
     for (const pod of ballastPods) {
       const speedRatio = rheostatNode.ballastSpeed / MAX_BALLAST_SPEED;
       const bob = Math.sin(pod.phase) * 2;
       context.save();
       context.translate(pod.x, pod.y + bob);
       context.scale(pod.scale, pod.scale);
+      context.rotate(pod.angle);
 
+      context.globalCompositeOperation = "lighter";
       const wake = context.createLinearGradient(-125, 0, -28, 0);
-      wake.addColorStop(0, "rgba(71, 223, 218, 0)");
-      wake.addColorStop(1, `rgba(71, 223, 218, ${0.08 + speedRatio * 0.22})`);
+      wake.addColorStop(0, "rgba(233, 190, 103, 0)");
+      wake.addColorStop(1, `rgba(233, 190, 103, ${0.08 + speedRatio * 0.22})`);
       context.fillStyle = wake;
-      context.fillRect(-125, -2, 98, 4);
+      context.fillRect(-125, -3, 98, 6);
 
       const halo = context.createRadialGradient(0, 0, 5, 0, 0, 62);
-      halo.addColorStop(0, `rgba(59, 191, 203, ${0.08 + speedRatio * 0.12})`);
+      halo.addColorStop(0, `rgba(202, 151, 72, ${0.07 + speedRatio * 0.11})`);
       halo.addColorStop(1, "rgba(31, 119, 153, 0)");
       context.fillStyle = halo;
       context.beginPath();
       context.ellipse(0, 0, 62, 34, 0, 0, Math.PI * 2);
       context.fill();
 
+      context.globalCompositeOperation = "source-over";
+      context.lineWidth = 1;
       context.fillStyle = "#071925";
-      context.strokeStyle = "rgba(120, 213, 218, 0.75)";
+      context.strokeStyle = "#d3a75d";
       context.beginPath();
-      context.moveTo(-39, -7);
-      context.lineTo(-29, -15);
-      context.lineTo(17, -15);
-      context.quadraticCurveTo(37, -14, 43, 0);
-      context.quadraticCurveTo(37, 14, 17, 15);
-      context.lineTo(-29, 15);
-      context.lineTo(-39, 7);
+      context.moveTo(-43, -9);
+      context.lineTo(-33, -17);
+      context.lineTo(21, -17);
+      context.quadraticCurveTo(44, -15, 49, 0);
+      context.quadraticCurveTo(44, 15, 21, 17);
+      context.lineTo(-33, 17);
+      context.lineTo(-43, 9);
       context.closePath();
-      const hull = context.createLinearGradient(0, -15, 0, 15);
-      hull.addColorStop(0, "#244653");
-      hull.addColorStop(0.48, "#102e3d");
-      hull.addColorStop(1, "#071722");
+      const hull = context.createLinearGradient(0, -17, 0, 17);
+      hull.addColorStop(0, "#f1d28d");
+      hull.addColorStop(0.24, "#a87535");
+      hull.addColorStop(0.58, "#69441f");
+      hull.addColorStop(1, "#30271e");
       context.fillStyle = hull;
       context.fill();
       context.stroke();
 
-      context.fillStyle = "rgba(78, 195, 205, 0.25)";
+      context.fillStyle = "rgba(31, 92, 111, 0.82)";
+      context.strokeStyle = "#f3d48f";
+      context.lineWidth = 2;
       context.beginPath();
-      context.ellipse(8, -2, 10, 7, -0.15, 0, Math.PI * 2);
+      context.ellipse(12, -3, 11, 9, -0.2, 0, Math.PI * 2);
       context.fill();
-      context.strokeStyle = "rgba(135, 238, 232, 0.8)";
       context.stroke();
 
-      context.fillStyle = "rgba(114, 223, 224, 0.8)";
+      const glass = context.createRadialGradient(8, -7, 1, 12, -3, 13);
+      glass.addColorStop(0, "rgba(192, 250, 245, 0.92)");
+      glass.addColorStop(0.3, "rgba(68, 173, 186, 0.82)");
+      glass.addColorStop(1, "rgba(15, 47, 64, 0.92)");
+      context.fillStyle = glass;
       context.beginPath();
-      context.arc(34, 0, 2.4, 0, Math.PI * 2);
+      context.ellipse(12, -3, 8, 6, -0.2, 0, Math.PI * 2);
       context.fill();
-      context.fillStyle = "#102f3c";
+      context.fillStyle = "rgba(224, 255, 246, 0.88)";
       context.beginPath();
-      context.moveTo(-29, -13);
-      context.lineTo(-42, -20);
-      context.lineTo(-36, -7);
+      context.ellipse(9, -6, 2.5, 1.4, -0.35, 0, Math.PI * 2);
+      context.fill();
+
+      context.strokeStyle = "rgba(255, 224, 159, 0.86)";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.moveTo(-14, -16);
+      context.lineTo(-14, -25);
+      context.lineTo(-7, -25);
+      context.stroke();
+      context.beginPath();
+      context.arc(-6, -25, 2.5, 0, Math.PI * 2);
+      context.fillStyle = "#b77e38";
+      context.fill();
+      context.stroke();
+
+      context.fillStyle = "#89e7dc";
+      context.beginPath();
+      context.arc(40, 0, 2.6, 0, Math.PI * 2);
+      context.fill();
+
+      context.strokeStyle = "rgba(255, 221, 156, 0.84)";
+      context.lineWidth = 1;
+      for (const x of [-32, -20, 28]) {
+        for (const y of [-11, 11]) {
+          context.fillStyle = "#f4d18c";
+          context.beginPath();
+          context.arc(x, y, 1.6, 0, Math.PI * 2);
+          context.fill();
+          context.stroke();
+        }
+      }
+
+      context.fillStyle = "#49321e";
+      context.beginPath();
+      context.moveTo(-33, -13);
+      context.lineTo(-48, -22);
+      context.lineTo(-42, -7);
       context.closePath();
       context.fill();
       context.beginPath();
-      context.moveTo(-29, 13);
-      context.lineTo(-42, 20);
-      context.lineTo(-36, 7);
+      context.moveTo(-33, 13);
+      context.lineTo(-48, 22);
+      context.lineTo(-42, 7);
       context.closePath();
+      context.fill();
+
+      context.strokeStyle = "#e2bd77";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(-25, 0, 6, 0, Math.PI * 2);
+      context.stroke();
+      for (let tooth = 0; tooth < 8; tooth += 1) {
+        const angle = (tooth / 8) * Math.PI * 2 + pod.phase;
+        context.beginPath();
+        context.moveTo(-25 + Math.cos(angle) * 6, Math.sin(angle) * 6);
+        context.lineTo(-25 + Math.cos(angle) * 9, Math.sin(angle) * 9);
+        context.stroke();
+      }
+      context.fillStyle = "#e6c27a";
+      context.beginPath();
+      context.arc(-25, 0, 1.7, 0, Math.PI * 2);
       context.fill();
       context.restore();
+    }
+    context.restore();
+  }
+
+  function drawIntersectionImpact() {
+    if (intersectionImpact.life <= 0) return;
+
+    const strength = intersectionImpact.life / INTERSECTION_FLASH_TIME;
+    const radius = 8 + (1 - strength) * 30;
+    context.save();
+    context.globalAlpha = strength;
+    context.strokeStyle = "#ffd98e";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(intersectionImpact.x, intersectionImpact.y, radius, 0, Math.PI * 2);
+    context.stroke();
+
+    for (let spark = 0; spark < 10; spark += 1) {
+      const angle = (spark / 10) * Math.PI * 2 + sceneTime * 2;
+      const innerRadius = radius * 0.45;
+      const outerRadius = radius + 8 + (spark % 3) * 3;
+      context.beginPath();
+      context.moveTo(
+        intersectionImpact.x + Math.cos(angle) * innerRadius,
+        intersectionImpact.y + Math.sin(angle) * innerRadius
+      );
+      context.lineTo(
+        intersectionImpact.x + Math.cos(angle) * outerRadius,
+        intersectionImpact.y + Math.sin(angle) * outerRadius
+      );
+      context.stroke();
     }
     context.restore();
   }
@@ -363,8 +629,10 @@
     context.translate(viewport.offsetX, viewport.offsetY);
     context.scale(viewport.scale, viewport.scale);
     drawBackground();
+    drawConveyors();
     drawParticles();
     drawBallastPods();
+    drawIntersectionImpact();
   }
 
   function frame(timestamp) {

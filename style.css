@@ -185,6 +185,27 @@ body {
   font-size: 10px;
 }
 
+.intersection-readout {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 13px;
+  color: #7897a2;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.intersection-readout output {
+  color: #86c6b6;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.intersection-readout output.is-contact {
+  color: #ffd17a;
+  text-shadow: 0 0 10px rgba(255, 190, 94, 0.55);
+}
+
 .key-hints {
   display: block;
   margin: 18px 0 0;
