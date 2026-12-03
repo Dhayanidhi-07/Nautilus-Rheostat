@@ -175,6 +175,16 @@ body {
   transition: transform 120ms linear;
 }
 
+.pod-speed-readout {
+  margin-top: 20px;
+}
+
+.pod-speed-readout p {
+  margin: 5px 0 0;
+  color: #64828e;
+  font-size: 10px;
+}
+
 .key-hints {
   display: block;
   margin: 18px 0 0;

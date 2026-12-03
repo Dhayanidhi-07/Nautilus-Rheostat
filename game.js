@@ -11,6 +11,8 @@
   const CURRENT_MIN = 0;
   const CURRENT_MAX = 10;
   const CURRENT_STEP = 0.1;
+  const MAX_BALLAST_SPEED = 900;
+  const SPEED_RESPONSE_TIME = 0.75;
 
   const canvas = document.getElementById("scene-canvas");
   const context = canvas.getContext("2d", { alpha: false });
@@ -21,6 +23,7 @@
   const heatValue = document.getElementById("heat-value");
   const heatMeter = document.getElementById("heat-meter");
   const heatFill = document.getElementById("heat-fill");
+  const ballastSpeedValue = document.getElementById("ballast-speed-value");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
@@ -29,14 +32,20 @@
   const rheostatNode = {
     resistanceOhms: 55,
     coilHeat: 0,
-    targetCurrent: 2.5
+    targetCurrent: 2.5,
+    ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
   };
   const particles = [];
+  const ballastPods = [
+    { x: 210, y: 500, scale: 1, phase: 0 },
+    { x: 690, y: 575, scale: 0.78, phase: 2.1 }
+  ];
   const viewport = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
   let accumulator = 0;
   let previousTime = 0;
   let sceneTime = 0;
   let displayedHeat = -1;
+  let displayedBallastSpeed = -1;
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -57,6 +66,14 @@
     heatValue.value = `${heatPercent}%`;
     heatMeter.setAttribute("aria-valuenow", String(heatPercent));
     heatFill.style.transform = `scaleX(${rheostatNode.coilHeat})`;
+  }
+
+  function syncBallastSpeed() {
+    const speedPercent = Math.round(rheostatNode.ballastSpeed / MAX_BALLAST_SPEED * 100);
+    if (speedPercent === displayedBallastSpeed) return;
+
+    displayedBallastSpeed = speedPercent;
+    ballastSpeedValue.value = `${speedPercent}%`;
   }
 
   function setResistance(value) {
@@ -114,6 +131,7 @@
 
   syncControls();
   syncHeat();
+  syncBallastSpeed();
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -157,6 +175,13 @@
 
   function update(dt) {
     sceneTime += dt;
+    const targetSpeed =
+      MAX_BALLAST_SPEED * RESISTANCE_MIN / rheostatNode.resistanceOhms;
+    const speedResponse = 1 - Math.exp(-dt / SPEED_RESPONSE_TIME);
+    rheostatNode.ballastSpeed +=
+      (targetSpeed - rheostatNode.ballastSpeed) * speedResponse;
+    syncBallastSpeed();
+
     const thermalLoad = clamp(
       (rheostatNode.targetCurrent ** 2 * rheostatNode.resistanceOhms) / 1800,
       0,
@@ -175,6 +200,12 @@
       }
       if (particle.x < -10) particle.x = LOGICAL_WIDTH + 10;
       if (particle.x > LOGICAL_WIDTH + 10) particle.x = -10;
+    }
+
+    for (const pod of ballastPods) {
+      pod.x += rheostatNode.ballastSpeed * dt;
+      pod.phase += dt * 1.4;
+      if (pod.x > LOGICAL_WIDTH + 70) pod.x = -90;
     }
   }
 
@@ -241,6 +272,88 @@
     context.restore();
   }
 
+  function drawBallastPods() {
+    context.save();
+    context.lineWidth = 1;
+    context.setLineDash([3, 18]);
+    context.strokeStyle = "rgba(77, 183, 197, 0.12)";
+    for (const pod of ballastPods) {
+      context.beginPath();
+      context.moveTo(0, pod.y + 20 * pod.scale);
+      context.lineTo(LOGICAL_WIDTH, pod.y + 20 * pod.scale);
+      context.stroke();
+    }
+    context.setLineDash([]);
+
+    for (const pod of ballastPods) {
+      const speedRatio = rheostatNode.ballastSpeed / MAX_BALLAST_SPEED;
+      const bob = Math.sin(pod.phase) * 2;
+      context.save();
+      context.translate(pod.x, pod.y + bob);
+      context.scale(pod.scale, pod.scale);
+
+      const wake = context.createLinearGradient(-125, 0, -28, 0);
+      wake.addColorStop(0, "rgba(71, 223, 218, 0)");
+      wake.addColorStop(1, `rgba(71, 223, 218, ${0.08 + speedRatio * 0.22})`);
+      context.fillStyle = wake;
+      context.fillRect(-125, -2, 98, 4);
+
+      const halo = context.createRadialGradient(0, 0, 5, 0, 0, 62);
+      halo.addColorStop(0, `rgba(59, 191, 203, ${0.08 + speedRatio * 0.12})`);
+      halo.addColorStop(1, "rgba(31, 119, 153, 0)");
+      context.fillStyle = halo;
+      context.beginPath();
+      context.ellipse(0, 0, 62, 34, 0, 0, Math.PI * 2);
+      context.fill();
+
+      context.fillStyle = "#071925";
+      context.strokeStyle = "rgba(120, 213, 218, 0.75)";
+      context.beginPath();
+      context.moveTo(-39, -7);
+      context.lineTo(-29, -15);
+      context.lineTo(17, -15);
+      context.quadraticCurveTo(37, -14, 43, 0);
+      context.quadraticCurveTo(37, 14, 17, 15);
+      context.lineTo(-29, 15);
+      context.lineTo(-39, 7);
+      context.closePath();
+      const hull = context.createLinearGradient(0, -15, 0, 15);
+      hull.addColorStop(0, "#244653");
+      hull.addColorStop(0.48, "#102e3d");
+      hull.addColorStop(1, "#071722");
+      context.fillStyle = hull;
+      context.fill();
+      context.stroke();
+
+      context.fillStyle = "rgba(78, 195, 205, 0.25)";
+      context.beginPath();
+      context.ellipse(8, -2, 10, 7, -0.15, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = "rgba(135, 238, 232, 0.8)";
+      context.stroke();
+
+      context.fillStyle = "rgba(114, 223, 224, 0.8)";
+      context.beginPath();
+      context.arc(34, 0, 2.4, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#102f3c";
+      context.beginPath();
+      context.moveTo(-29, -13);
+      context.lineTo(-42, -20);
+      context.lineTo(-36, -7);
+      context.closePath();
+      context.fill();
+      context.beginPath();
+      context.moveTo(-29, 13);
+      context.lineTo(-42, 20);
+      context.lineTo(-36, 7);
+      context.closePath();
+      context.fill();
+      context.restore();
+    }
+    context.restore();
+  }
+
   function render() {
     context.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
     context.clearRect(0, 0, viewport.width, viewport.height);
@@ -251,6 +364,7 @@
     context.scale(viewport.scale, viewport.scale);
     drawBackground();
     drawParticles();
+    drawBallastPods();
   }
 
   function frame(timestamp) {
