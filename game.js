@@ -26,36 +26,79 @@
   const STARTING_OXYGEN_SECONDS = 60;
   const MIN_OXYGEN_BONUS = 2;
   const MAX_OXYGEN_BONUS = 4.5;
+  const CLEAN_PASS_QUOTA = 12;
 
   const canvas = document.getElementById("scene-canvas");
   const context = canvas.getContext("2d", { alpha: false });
-  const resistanceControl = document.getElementById("resistance-control");
+  const resistanceControls = [
+    document.getElementById("resistance-control-a"),
+    document.getElementById("resistance-control-b")
+  ];
   const currentControl = document.getElementById("current-control");
-  const resistanceValue = document.getElementById("resistance-value");
+  const resistanceValues = [
+    document.getElementById("resistance-value-a"),
+    document.getElementById("resistance-value-b")
+  ];
   const currentValue = document.getElementById("current-value");
-  const heatValue = document.getElementById("heat-value");
-  const heatMeter = document.getElementById("heat-meter");
-  const heatFill = document.getElementById("heat-fill");
-  const ballastSpeedValue = document.getElementById("ballast-speed-value");
+  const heatValues = [
+    document.getElementById("node-heat-value-a"),
+    document.getElementById("node-heat-value-b")
+  ];
+  const heatMeters = [
+    document.getElementById("node-heat-meter-a"),
+    document.getElementById("node-heat-meter-b")
+  ];
+  const heatFills = [
+    document.getElementById("node-heat-fill-a"),
+    document.getElementById("node-heat-fill-b")
+  ];
+  const speedValues = [
+    document.getElementById("node-speed-value-a"),
+    document.getElementById("node-speed-value-b")
+  ];
+  const nodeCards = [
+    document.getElementById("node-card-a"),
+    document.getElementById("node-card-b")
+  ];
+  const hullPips = [
+    document.getElementById("hull-pips-a"),
+    document.getElementById("hull-pips-b")
+  ];
   const intersectionValue = document.getElementById("intersection-value");
   const oxygenValue = document.getElementById("oxygen-value");
   const comboValue = document.getElementById("combo-value");
   const oxygenBonusValue = document.getElementById("oxygen-bonus-value");
   const comboMessage = document.getElementById("combo-message");
+  const cleanPassValue = document.getElementById("clean-pass-value");
+  const cleanPassMeter = document.getElementById("clean-pass-meter");
+  const cleanPassFill = document.getElementById("clean-pass-fill");
+  const quotaReadout = document.querySelector(".quota-readout");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
   }
 
-  const rheostatNode = {
-    resistanceOhms: 55,
-    coilHeat: 0,
-    targetCurrent: 2.5,
-    ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
-  };
+  const rheostatNodes = [
+    {
+      label: "A",
+      resistanceOhms: 55,
+      coilHeat: 0,
+      hullIntegrity: 3,
+      ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
+    },
+    {
+      label: "B",
+      resistanceOhms: 55,
+      coilHeat: 0,
+      hullIntegrity: 3,
+      ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
+    }
+  ];
+  let targetCurrent = 2.5;
   const particles = [];
   const ballastPods = [
     {
+      nodeIndex: 0,
       x: 420,
       y: 490,
       scale: 1,
@@ -73,6 +116,7 @@
       previousY: 490
     },
     {
+      nodeIndex: 1,
       x: 640,
       y: 710,
       scale: 0.82,
@@ -96,41 +140,72 @@
   let accumulator = 0;
   let previousTime = 0;
   let sceneTime = 0;
-  let displayedHeat = -1;
-  let displayedBallastSpeed = -1;
+  const displayedHeat = [-1, -1];
+  const displayedBallastSpeed = [-1, -1];
   let displayedOxygenTenths = -1;
   let oxygenSeconds = STARTING_OXYGEN_SECONDS;
   let comboStreak = 0;
   let comboWindowRemaining = 0;
   let nearMissPendingUntil = -1;
+  let activeNodeIndex = 0;
+  let cleanPassCount = 0;
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
   }
 
   function syncControls() {
-    resistanceControl.value = String(rheostatNode.resistanceOhms);
-    currentControl.value = rheostatNode.targetCurrent.toFixed(1);
-    resistanceValue.value = `${rheostatNode.resistanceOhms} Ω`;
-    currentValue.value = `${rheostatNode.targetCurrent.toFixed(1)} A`;
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const node = rheostatNodes[i];
+      resistanceControls[i].value = String(node.resistanceOhms);
+      resistanceValues[i].value = `${node.resistanceOhms} Ω`;
+    }
+    currentControl.value = targetCurrent.toFixed(1);
+    currentValue.value = `${targetCurrent.toFixed(1)} A`;
   }
 
   function syncHeat() {
-    const heatPercent = Math.round(rheostatNode.coilHeat * 100);
-    if (heatPercent === displayedHeat) return;
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const node = rheostatNodes[i];
+      const heatPercent = Math.round(node.coilHeat * 100);
+      if (heatPercent === displayedHeat[i]) continue;
 
-    displayedHeat = heatPercent;
-    heatValue.value = `${heatPercent}%`;
-    heatMeter.setAttribute("aria-valuenow", String(heatPercent));
-    heatFill.style.transform = `scaleX(${rheostatNode.coilHeat})`;
+      displayedHeat[i] = heatPercent;
+      heatValues[i].value = `${heatPercent}%`;
+      heatMeters[i].setAttribute("aria-valuenow", String(heatPercent));
+      heatFills[i].style.transform = `scaleX(${node.coilHeat})`;
+    }
   }
 
   function syncBallastSpeed() {
-    const speedPercent = Math.round(rheostatNode.ballastSpeed / MAX_BALLAST_SPEED * 100);
-    if (speedPercent === displayedBallastSpeed) return;
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const speedPercent = Math.round(
+        rheostatNodes[i].ballastSpeed / MAX_BALLAST_SPEED * 100
+      );
+      if (speedPercent === displayedBallastSpeed[i]) continue;
 
-    displayedBallastSpeed = speedPercent;
-    ballastSpeedValue.value = `${speedPercent}%`;
+      displayedBallastSpeed[i] = speedPercent;
+      speedValues[i].value = `${speedPercent}%`;
+    }
+  }
+
+  function syncHullIntegrity(nodeIndex) {
+    const node = rheostatNodes[nodeIndex];
+    const pips = hullPips[nodeIndex].children;
+    hullPips[nodeIndex].setAttribute(
+      "aria-label",
+      `Node ${node.label} hull integrity: ${node.hullIntegrity} of 3`
+    );
+    for (let i = 0; i < pips.length; i += 1) {
+      pips[i].classList.toggle("is-full", i < node.hullIntegrity);
+    }
+  }
+
+  function syncCleanPassQuota() {
+    cleanPassValue.value = `${cleanPassCount} / ${CLEAN_PASS_QUOTA}`;
+    cleanPassMeter.setAttribute("aria-valuenow", String(cleanPassCount));
+    cleanPassFill.style.transform = `scaleX(${cleanPassCount / CLEAN_PASS_QUOTA})`;
+    quotaReadout.classList.toggle("is-complete", cleanPassCount === CLEAN_PASS_QUOTA);
   }
 
   function syncOxygen() {
@@ -159,9 +234,16 @@
       MIN_OXYGEN_BONUS +
       ((comboStreak - 1) / 7) * (MAX_OXYGEN_BONUS - MIN_OXYGEN_BONUS);
     oxygenSeconds += extension;
+    if (kind === "CLEAN PASS" && cleanPassCount < CLEAN_PASS_QUOTA) {
+      cleanPassCount += 1;
+      syncCleanPassQuota();
+    }
     comboValue.value = `x${comboStreak}`;
     oxygenBonusValue.value = `+${extension.toFixed(1)}s`;
-    comboMessage.textContent = `${kind} · x${comboStreak} · +${extension.toFixed(1)}s oxygen`;
+    const quotaMessage =
+      cleanPassCount === CLEAN_PASS_QUOTA ? " · QUOTA COMPLETE" : "";
+    comboMessage.textContent =
+      `${kind} · x${comboStreak} · +${extension.toFixed(1)}s oxygen${quotaMessage}`;
     intersectionImpact.x = JUNCTION_X;
     intersectionImpact.y = JUNCTION_Y;
     intersectionImpact.life = INTERSECTION_FLASH_TIME;
@@ -170,13 +252,17 @@
     syncOxygen();
   }
 
-  function setResistance(value) {
-    rheostatNode.resistanceOhms = clamp(Math.round(value), RESISTANCE_MIN, RESISTANCE_MAX);
+  function setResistance(nodeIndex, value) {
+    rheostatNodes[nodeIndex].resistanceOhms = clamp(
+      Math.round(value),
+      RESISTANCE_MIN,
+      RESISTANCE_MAX
+    );
     syncControls();
   }
 
   function setTargetCurrent(value) {
-    rheostatNode.targetCurrent = clamp(
+    targetCurrent = clamp(
       Math.round(value / CURRENT_STEP) * CURRENT_STEP,
       CURRENT_MIN,
       CURRENT_MAX
@@ -184,9 +270,21 @@
     syncControls();
   }
 
-  resistanceControl.addEventListener("input", () => {
-    setResistance(Number(resistanceControl.value));
-  });
+  function setActiveNode(nodeIndex) {
+    activeNodeIndex = nodeIndex;
+    for (let i = 0; i < nodeCards.length; i += 1) {
+      nodeCards[i].classList.toggle("is-active", i === activeNodeIndex);
+    }
+  }
+
+  for (let i = 0; i < resistanceControls.length; i += 1) {
+    resistanceControls[i].addEventListener("focus", () => setActiveNode(i));
+    resistanceControls[i].addEventListener("pointerdown", () => setActiveNode(i));
+    resistanceControls[i].addEventListener("input", () => {
+      setActiveNode(i);
+      setResistance(i, Number(resistanceControls[i].value));
+    });
+  }
   currentControl.addEventListener("input", () => {
     setTargetCurrent(Number(currentControl.value));
   });
@@ -206,16 +304,22 @@
 
     switch (event.key.toLowerCase()) {
       case "q":
-        setResistance(rheostatNode.resistanceOhms + 1);
+        setResistance(
+          activeNodeIndex,
+          rheostatNodes[activeNodeIndex].resistanceOhms + 1
+        );
         break;
       case "a":
-        setResistance(rheostatNode.resistanceOhms - 1);
+        setResistance(
+          activeNodeIndex,
+          rheostatNodes[activeNodeIndex].resistanceOhms - 1
+        );
         break;
       case "e":
-        setTargetCurrent(rheostatNode.targetCurrent + CURRENT_STEP);
+        setTargetCurrent(targetCurrent + CURRENT_STEP);
         break;
       case "d":
-        setTargetCurrent(rheostatNode.targetCurrent - CURRENT_STEP);
+        setTargetCurrent(targetCurrent - CURRENT_STEP);
         break;
       default:
         return;
@@ -227,6 +331,9 @@
   syncHeat();
   syncBallastSpeed();
   syncOxygen();
+  syncCleanPassQuota();
+  syncHullIntegrity(0);
+  syncHullIntegrity(1);
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -277,7 +384,7 @@
       return;
     }
 
-    let remaining = rheostatNode.ballastSpeed * dt;
+    let remaining = rheostatNodes[pod.nodeIndex].ballastSpeed * dt;
     let transitions = 0;
     while (remaining > 0.0001 && transitions < pod.route.length + 1) {
       const waypoint = pod.route[pod.waypointIndex];
@@ -392,19 +499,17 @@
       }
     }
 
-    const targetSpeed =
-      MAX_BALLAST_SPEED * RESISTANCE_MIN / rheostatNode.resistanceOhms;
     const speedResponse = 1 - Math.exp(-dt / SPEED_RESPONSE_TIME);
-    rheostatNode.ballastSpeed +=
-      (targetSpeed - rheostatNode.ballastSpeed) * speedResponse;
+    for (const node of rheostatNodes) {
+      const targetSpeed = MAX_BALLAST_SPEED * RESISTANCE_MIN / node.resistanceOhms;
+      node.ballastSpeed += (targetSpeed - node.ballastSpeed) * speedResponse;
+    }
     syncBallastSpeed();
 
-    const thermalLoad = clamp(
-      (rheostatNode.targetCurrent ** 2 * rheostatNode.resistanceOhms) / 1800,
-      0,
-      1
-    );
-    rheostatNode.coilHeat += (thermalLoad - rheostatNode.coilHeat) * Math.min(dt * 0.45, 1);
+    for (const node of rheostatNodes) {
+      const thermalLoad = clamp((targetCurrent ** 2 * node.resistanceOhms) / 1800, 0, 1);
+      node.coilHeat += (thermalLoad - node.coilHeat) * Math.min(dt * 0.45, 1);
+    }
     syncHeat();
 
     for (const particle of particles) {
@@ -435,6 +540,14 @@
         POD_COLLISION_RADIUS * 2
       );
       if (hitTime !== null) {
+        const startX = verticalPod.previousX - horizontalPod.previousX;
+        const startY = verticalPod.previousY - horizontalPod.previousY;
+        if (startX * startX + startY * startY < (POD_COLLISION_RADIUS * 2) ** 2) {
+          const node = rheostatNodes[verticalPod.nodeIndex];
+          node.hullIntegrity = Math.max(0, node.hullIntegrity - 1);
+          syncHullIntegrity(verticalPod.nodeIndex);
+        }
+
         const verticalMoveX = verticalPod.x - verticalPod.previousX;
         const verticalMoveY = verticalPod.y - verticalPod.previousY;
         const verticalMoveLength = Math.hypot(verticalMoveX, verticalMoveY);
@@ -469,7 +582,7 @@
       registerJunctionPass(
         0,
         sceneTime - dt + horizontalCrossing * dt,
-        rheostatNode.ballastSpeed
+        rheostatNodes[horizontalPod.nodeIndex].ballastSpeed
       );
     }
     const verticalCrossing = junctionCrossingFraction(verticalPod, 1);
@@ -477,7 +590,7 @@
       registerJunctionPass(
         1,
         sceneTime - dt + verticalCrossing * dt,
-        rheostatNode.ballastSpeed
+        rheostatNodes[verticalPod.nodeIndex].ballastSpeed
       );
     }
   }
@@ -590,7 +703,8 @@
   function drawBallastPods() {
     context.save();
     for (const pod of ballastPods) {
-      const speedRatio = rheostatNode.ballastSpeed / MAX_BALLAST_SPEED;
+      const speedRatio =
+        rheostatNodes[pod.nodeIndex].ballastSpeed / MAX_BALLAST_SPEED;
       const bob = Math.sin(pod.phase) * 2;
       context.save();
       context.translate(pod.x, pod.y + bob);
