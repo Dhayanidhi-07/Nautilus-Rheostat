@@ -33,6 +33,9 @@
   const THERMAL_VENT_MAX_BOOST = 0.45;
   const THERMAL_VENT_BUOYANCY_OFFSET = 12;
   const THERMAL_VENT_SWITCH_DURATION = 3.2;
+  const LOW_RESISTANCE_HEAT_THRESHOLD = 20;
+  const THERMAL_LOCKOUT_SECONDS = 2;
+  const THERMAL_LOCKOUT_COOL_RATE = 0.2;
   const DEPTH_HAZARD_DURATIONS = {
     telegraph: 5,
     crushing: 2.4,
@@ -57,6 +60,11 @@
     document.getElementById("node-heat-value-a"),
     document.getElementById("node-heat-value-b"),
     document.getElementById("node-heat-value-c")
+  ];
+  const lockoutValues = [
+    document.getElementById("node-lockout-value-a"),
+    document.getElementById("node-lockout-value-b"),
+    document.getElementById("node-lockout-value-c")
   ];
   const heatMeters = [
     document.getElementById("node-heat-meter-a"),
@@ -109,6 +117,7 @@
       label: "A",
       resistanceOhms: 55,
       coilHeat: 0,
+      thermalLockoutRemaining: 0,
       hullIntegrity: 3,
       damageFlashRemaining: 0,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
@@ -117,6 +126,7 @@
       label: "B",
       resistanceOhms: 55,
       coilHeat: 0,
+      thermalLockoutRemaining: 0,
       hullIntegrity: 3,
       damageFlashRemaining: 0,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
@@ -125,6 +135,7 @@
       label: "C",
       resistanceOhms: 55,
       coilHeat: 0,
+      thermalLockoutRemaining: 0,
       hullIntegrity: 3,
       damageFlashRemaining: 0,
       ballastSpeed: MAX_BALLAST_SPEED * RESISTANCE_MIN / 55
@@ -259,6 +270,75 @@
       heatMeters[i].setAttribute("aria-valuenow", String(heatPercent));
       heatFills[i].style.transform = `scaleX(${node.coilHeat})`;
     }
+  }
+
+  function syncThermalLockouts() {
+    for (let i = 0; i < rheostatNodes.length; i += 1) {
+      const node = rheostatNodes[i];
+      const locked = node.thermalLockoutRemaining > 0;
+      let status = "READY";
+      if (locked) {
+        status = `LOCKOUT ${Math.ceil(node.thermalLockoutRemaining)}s`;
+      } else if (node.coilHeat > 0) {
+        status =
+          node.resistanceOhms <= LOW_RESISTANCE_HEAT_THRESHOLD
+            ? "HEATING"
+            : "COOLING";
+      }
+
+      if (lockoutValues[i].value !== status) {
+        lockoutValues[i].value = status;
+      }
+      lockoutValues[i].classList.toggle("is-lockout", locked);
+      nodeCards[i].classList.toggle("is-locked", locked);
+    }
+  }
+
+  function updateCoilThermalState(dt) {
+    for (const node of rheostatNodes) {
+      if (node.thermalLockoutRemaining > 0) {
+        node.thermalLockoutRemaining = Math.max(
+          0,
+          node.thermalLockoutRemaining - dt
+        );
+        node.coilHeat = Math.max(
+          0,
+          node.coilHeat - THERMAL_LOCKOUT_COOL_RATE * dt
+        );
+        continue;
+      }
+
+      if (node.resistanceOhms <= LOW_RESISTANCE_HEAT_THRESHOLD) {
+        const resistanceDrive =
+          0.5 +
+          0.5 *
+            (LOW_RESISTANCE_HEAT_THRESHOLD - node.resistanceOhms) /
+            (LOW_RESISTANCE_HEAT_THRESHOLD - RESISTANCE_MIN);
+        const currentDrive = 0.5 + 0.5 * targetCurrent / CURRENT_MAX;
+        const heatGainRate = 0.55 * resistanceDrive * currentDrive;
+        node.coilHeat = clamp(node.coilHeat + heatGainRate * dt, 0, 1);
+
+        if (node.coilHeat >= 1) {
+          node.coilHeat = 1;
+          node.thermalLockoutRemaining = THERMAL_LOCKOUT_SECONDS;
+          node.ballastSpeed = 0;
+        }
+      } else {
+        const coolingRate =
+          0.08 +
+          0.12 *
+            clamp(
+              (node.resistanceOhms - LOW_RESISTANCE_HEAT_THRESHOLD) /
+                (RESISTANCE_MAX - LOW_RESISTANCE_HEAT_THRESHOLD),
+              0,
+              1
+            );
+        node.coilHeat = Math.max(0, node.coilHeat - coolingRate * dt);
+      }
+    }
+
+    syncHeat();
+    syncThermalLockouts();
   }
 
   function syncBallastSpeed() {
@@ -606,6 +686,7 @@
 
   syncControls();
   syncHeat();
+  syncThermalLockouts();
   syncBallastSpeed();
   syncOxygen();
   syncCleanPassQuota();
@@ -751,6 +832,7 @@
     if (screenShake.remaining === 0) screenShake.intensity = 0;
     updateDepthGradientEffects();
     updateThermalVents(dt);
+    updateCoilThermalState(dt);
     oxygenSeconds = Math.max(0, oxygenSeconds - dt);
     syncOxygen();
     if (comboWindowRemaining > 0) {
@@ -776,21 +858,16 @@
         pod.thermalVentExposure *
           THERMAL_VENT_MAX_BOOST *
           (1 - resistanceBrake);
-      const targetSpeed =
-        MAX_BALLAST_SPEED *
-        RESISTANCE_MIN /
-        node.resistanceOhms *
-        speedModifier *
-        ventBoost;
+      const targetSpeed = node.thermalLockoutRemaining > 0
+        ? 0
+        : MAX_BALLAST_SPEED *
+          RESISTANCE_MIN /
+          node.resistanceOhms *
+          speedModifier *
+          ventBoost;
       node.ballastSpeed += (targetSpeed - node.ballastSpeed) * speedResponse;
     }
     syncBallastSpeed();
-
-    for (const node of rheostatNodes) {
-      const thermalLoad = clamp((targetCurrent ** 2 * node.resistanceOhms) / 1800, 0, 1);
-      node.coilHeat += (thermalLoad - node.coilHeat) * Math.min(dt * 0.45, 1);
-    }
-    syncHeat();
 
     for (const particle of particles) {
       particle.phase += particle.pulseSpeed * dt;
