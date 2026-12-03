@@ -6,19 +6,114 @@
   const FIXED_STEP = 1 / 60;
   const MAX_FRAME_TIME = 0.1;
   const PARTICLE_COUNT = 175;
+  const RESISTANCE_MIN = 10;
+  const RESISTANCE_MAX = 100;
+  const CURRENT_MIN = 0;
+  const CURRENT_MAX = 10;
+  const CURRENT_STEP = 0.1;
 
   const canvas = document.getElementById("scene-canvas");
   const context = canvas.getContext("2d", { alpha: false });
+  const resistanceControl = document.getElementById("resistance-control");
+  const currentControl = document.getElementById("current-control");
+  const resistanceValue = document.getElementById("resistance-value");
+  const currentValue = document.getElementById("current-value");
+  const heatValue = document.getElementById("heat-value");
+  const heatMeter = document.getElementById("heat-meter");
+  const heatFill = document.getElementById("heat-fill");
 
   if (!context) {
     throw new Error("Unable to initialize the 2D canvas context.");
   }
 
+  const rheostatNode = {
+    resistanceOhms: 55,
+    coilHeat: 0,
+    targetCurrent: 2.5
+  };
   const particles = [];
   const viewport = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
   let accumulator = 0;
   let previousTime = 0;
   let sceneTime = 0;
+  let displayedHeat = -1;
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function syncControls() {
+    resistanceControl.value = String(rheostatNode.resistanceOhms);
+    currentControl.value = rheostatNode.targetCurrent.toFixed(1);
+    resistanceValue.value = `${rheostatNode.resistanceOhms} Ω`;
+    currentValue.value = `${rheostatNode.targetCurrent.toFixed(1)} A`;
+  }
+
+  function syncHeat() {
+    const heatPercent = Math.round(rheostatNode.coilHeat * 100);
+    if (heatPercent === displayedHeat) return;
+
+    displayedHeat = heatPercent;
+    heatValue.value = `${heatPercent}%`;
+    heatMeter.setAttribute("aria-valuenow", String(heatPercent));
+    heatFill.style.transform = `scaleX(${rheostatNode.coilHeat})`;
+  }
+
+  function setResistance(value) {
+    rheostatNode.resistanceOhms = clamp(Math.round(value), RESISTANCE_MIN, RESISTANCE_MAX);
+    syncControls();
+  }
+
+  function setTargetCurrent(value) {
+    rheostatNode.targetCurrent = clamp(
+      Math.round(value / CURRENT_STEP) * CURRENT_STEP,
+      CURRENT_MIN,
+      CURRENT_MAX
+    );
+    syncControls();
+  }
+
+  resistanceControl.addEventListener("input", () => {
+    setResistance(Number(resistanceControl.value));
+  });
+  currentControl.addEventListener("input", () => {
+    setTargetCurrent(Number(currentControl.value));
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLInputElement && target.type !== "range"))
+    ) {
+      return;
+    }
+
+    switch (event.key.toLowerCase()) {
+      case "q":
+        setResistance(rheostatNode.resistanceOhms + 1);
+        break;
+      case "a":
+        setResistance(rheostatNode.resistanceOhms - 1);
+        break;
+      case "e":
+        setTargetCurrent(rheostatNode.targetCurrent + CURRENT_STEP);
+        break;
+      case "d":
+        setTargetCurrent(rheostatNode.targetCurrent - CURRENT_STEP);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  });
+
+  syncControls();
+  syncHeat();
 
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -62,6 +157,14 @@
 
   function update(dt) {
     sceneTime += dt;
+    const thermalLoad = clamp(
+      (rheostatNode.targetCurrent ** 2 * rheostatNode.resistanceOhms) / 1800,
+      0,
+      1
+    );
+    rheostatNode.coilHeat += (thermalLoad - rheostatNode.coilHeat) * Math.min(dt * 0.45, 1);
+    syncHeat();
+
     for (const particle of particles) {
       particle.phase += particle.pulseSpeed * dt;
       particle.x += (particle.drift + Math.sin(particle.phase) * 3) * dt;

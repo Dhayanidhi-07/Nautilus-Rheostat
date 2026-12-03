@@ -13,6 +13,68 @@
       <canvas id="scene-canvas" aria-label="Animated underwater scene">
         Your browser does not support HTML canvas.
       </canvas>
+      <section class="rheostat-panel" aria-labelledby="rheostat-title">
+        <p class="panel-kicker">Trench systems / 01</p>
+        <h1 id="rheostat-title">Rheostate Node</h1>
+
+        <div class="control-group">
+          <label class="control-heading" for="resistance-control">
+            <span>Resistance</span>
+            <output id="resistance-value" for="resistance-control">55 Ω</output>
+          </label>
+          <input
+            id="resistance-control"
+            class="node-slider"
+            type="range"
+            min="10"
+            max="100"
+            step="1"
+            value="55"
+          >
+          <div class="range-ends" aria-hidden="true"><span>10 Ω</span><span>100 Ω</span></div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-heading" for="current-control">
+            <span>Target current</span>
+            <output id="current-value" for="current-control">2.5 A</output>
+          </label>
+          <input
+            id="current-control"
+            class="node-slider"
+            type="range"
+            min="0"
+            max="10"
+            step="0.1"
+            value="2.5"
+          >
+          <div class="range-ends" aria-hidden="true"><span>0 A</span><span>10 A</span></div>
+        </div>
+
+        <div class="heat-readout">
+          <div class="control-heading">
+            <span>Coil heat</span>
+            <output id="heat-value">0%</output>
+          </div>
+          <div
+            id="heat-meter"
+            class="heat-meter"
+            role="progressbar"
+            aria-label="Coil heat"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <span id="heat-fill"></span>
+          </div>
+        </div>
+
+        <p class="key-hints">
+          <kbd>Q</kbd>/<kbd>A</kbd> resistance
+          <span aria-hidden="true">·</span>
+          <kbd>E</kbd>/<kbd>D</kbd> current
+        </p>
+      </section>
     </main>
   </body>
 </html>
